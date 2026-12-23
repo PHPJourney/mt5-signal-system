@@ -24,16 +24,28 @@ class LogsTab:
         log_select_frame.pack(fill=tk.X, padx=10, pady=5)
 
         ttk.Label(log_select_frame, text=_("LOGS_SELECT_FILE")).pack(side=tk.LEFT, padx=5)
-        
-        self.log_file_var = tk.StringVar(value="master.log")
-        log_files = ["master.log", "slave.log"]
-        ttk.Combobox(
+
+        mode = getattr(self.app, 'mode', 'unified')
+        if mode == 'master':
+            log_files = ["master.log"]
+            default_log = "master.log"
+        elif mode == 'slave':
+            log_files = ["slave.log"]
+            default_log = "slave.log"
+        else:
+            log_files = ["master.log", "slave.log"]
+            default_log = "master.log"
+
+        self.log_file_var = tk.StringVar(value=default_log)
+        log_combo = ttk.Combobox(
             log_select_frame,
             textvariable=self.log_file_var,
             values=log_files,
             state="readonly",
             width=20
-        ).pack(side=tk.LEFT, padx=5)
+        )
+        log_combo.pack(side=tk.LEFT, padx=5)
+        log_combo.bind('<<ComboboxSelected>>', lambda e: self.load_logs())
         
         ttk.Button(
             log_select_frame,
