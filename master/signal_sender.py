@@ -73,7 +73,7 @@ class MasterSignalSender:
                 'keepalive': 60
             },
             'account_reporter': {
-                'proxy_url': 'http://localhost:5000',
+                'proxy_url': 'https://trademind.work/auth-proxy',
                 'interval': 60
             },
             'common': {
@@ -161,7 +161,7 @@ class MasterSignalSender:
         reporter_config = self.config.get('account_reporter', {})
         
         # 获取配置
-        proxy_url = reporter_config.get('proxy_url', 'http://localhost:5000')
+        proxy_url = reporter_config.get('proxy_url', 'https://trademind.work/auth-proxy')
         interval = reporter_config.get('interval', 60)
         
         # 创建上报器，不传入 on_account_disabled 回调（不进行验证）

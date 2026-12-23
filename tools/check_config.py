@@ -63,7 +63,7 @@ def check_config(config_file: str) -> bool:
         reporter = config['account_reporter']
         
         if 'proxy_url' not in reporter:
-            warnings.append("account_reporter.proxy_url 未配置，默认为 http://localhost:5000")
+            warnings.append("account_reporter.proxy_url 未配置，默认为 https://trademind.work/auth-proxy")
         
         if 'interval' in reporter:
             interval = reporter['interval']
@@ -114,7 +114,7 @@ def check_config(config_file: str) -> bool:
     if 'account_reporter' in config:
         reporter = config['account_reporter']
         print(f"  账户上报:    强制启用（后台运行）")
-        print(f"  Proxy URL:   {reporter.get('proxy_url', 'http://localhost:5000')}")
+        print(f"  Proxy URL:   {reporter.get('proxy_url', 'https://trademind.work/auth-proxy')}")
         print(f"  上报间隔:    {reporter.get('interval', 60)} 秒")
     
     print()

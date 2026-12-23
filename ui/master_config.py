@@ -92,7 +92,7 @@ class MasterConfigTab:
         
         # 账户上报
         reporter_config = self.config.get('account_reporter', {})
-        self.reporter_proxy_var.set(reporter_config.get('proxy_url', 'http://localhost:5000'))
+        self.reporter_proxy_var.set(reporter_config.get('proxy_url', 'https://trademind.work/auth-proxy'))
         self.reporter_interval_var.set(reporter_config.get('interval', 60))
         
         # 通用配置
@@ -305,7 +305,7 @@ class MasterConfigTab:
         row = 0
         ttk.Label(reporter_frame, text="Auth Proxy URL").grid(row=row, column=0, sticky=tk.W, pady=2)
         ttk.Entry(reporter_frame, textvariable=self.reporter_proxy_var, width=40).grid(row=row, column=1, padx=5)
-        ttk.Label(reporter_frame, text="(如: http://154.36.184.20:5000)", foreground="gray").grid(row=row, column=2, sticky=tk.W)
+        ttk.Label(reporter_frame, text="(如: https://trademind.work/auth-proxy)", foreground="gray").grid(row=row, column=2, sticky=tk.W)
         row += 1
 
         ttk.Label(reporter_frame, text="上报间隔(秒)").grid(row=row, column=0, sticky=tk.W, pady=2)

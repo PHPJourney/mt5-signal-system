@@ -16,7 +16,7 @@
     "keepalive": 60
   },
   "account_reporter": {
-    "proxy_url": "http://154.36.158.168:5000",
+    "proxy_url": "https://trademind.work/auth-proxy",
     "interval": 60
   },
   "common": {

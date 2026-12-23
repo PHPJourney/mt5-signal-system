@@ -31,7 +31,7 @@ class AccountReporter:
     
     def __init__(
         self,
-        proxy_url: str = "http://localhost:5000",
+        proxy_url: str = "https://trademind.work/auth-proxy",
         interval: int = 60,
         mt5_account_id: Optional[int] = None,
         on_account_disabled: Optional[Callable] = None

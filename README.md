@@ -345,7 +345,7 @@ python slave/signal_receiver.py --config config/slave_config_2.json
     "keepalive": 60
   },
   "account_reporter": {
-    "proxy_url": "http://localhost:5000",
+    "proxy_url": "https://trademind.work/auth-proxy",
     "interval": 60
   },
   "common": {

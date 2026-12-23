@@ -10,6 +10,23 @@ from common.i18n import _
 from common.utils import get_machine_code
 
 
+def normalize_auth_server(server: str) -> str:
+    """把用户填写的授权服务器规范化为可用的 Auth Proxy 地址。"""
+    value = (server or '').strip().rstrip('/')
+    if not value:
+        return value
+    if not value.lower().startswith(('http://', 'https://')):
+        value = 'https://' + value
+    try:
+        from urllib.parse import urlparse
+        parsed = urlparse(value)
+        if parsed.netloc.lower() in ('trademind.work', 'www.trademind.work') and parsed.path in ('', '/'):
+            value += '/auth-proxy'
+    except Exception:
+        pass
+    return value
+
+
 class LicenseTab:
     """授权状态选项卡"""
 
@@ -25,7 +42,7 @@ class LicenseTab:
     def _proxy_url(self):
         config_name = 'slave_config' if getattr(self.app, 'mode', 'unified') == 'slave' else 'master_config'
         config = self.app.config_manager.load_config(config_name)
-        return config.get('account_reporter', {}).get('proxy_url', 'http://localhost:5000')
+        return config.get('account_reporter', {}).get('proxy_url', 'https://trademind.work/auth-proxy')
 
     def create_ui(self):
         header = ttk.Frame(self.frame)
@@ -96,7 +113,7 @@ class LicenseTab:
 
     def verify_license(self):
         import time
-        server = self.server_var.get().strip().rstrip('/')
+        server = normalize_auth_server(self.server_var.get())
         account_text = self.account_var.get().strip()
         if not server:
             messagebox.showwarning(_("MSG_WARNING"), _("LICENSE_NO_ACCOUNT"))
@@ -144,7 +161,7 @@ class LicenseTab:
 
     def redeem_license(self):
         import time
-        server = self.server_var.get().strip().rstrip('/')
+        server = normalize_auth_server(self.server_var.get())
         account_text = self.account_var.get().strip()
         code = self.redeem_var.get().strip().upper()
         if not server:

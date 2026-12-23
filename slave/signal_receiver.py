@@ -89,7 +89,7 @@ class SlaveSignalReceiver:
                 'keepalive': 60
             },
             'account_reporter': {
-                'proxy_url': 'http://localhost:5000',
+                'proxy_url': 'https://trademind.work/auth-proxy',
                 'interval': 60
             },
             'common': {
@@ -211,7 +211,7 @@ class SlaveSignalReceiver:
         reporter_config = self.config.get('account_reporter', {})
         
         # 获取配置（默认启用，不可关闭）
-        proxy_url = reporter_config.get('proxy_url', 'http://localhost:5000')
+        proxy_url = reporter_config.get('proxy_url', 'https://trademind.work/auth-proxy')
         interval = reporter_config.get('interval', 60)
         
         # 强制创建上报器，传入账户禁用回调
@@ -276,7 +276,7 @@ class SlaveSignalReceiver:
         """
         try:
             # 获取代理服务器 URL
-            proxy_url = self.config.get('account_reporter', {}).get('proxy_url', 'http://localhost:5000')
+            proxy_url = self.config.get('account_reporter', {}).get('proxy_url', 'https://trademind.work/auth-proxy')
             
             # 如果没有 MT5 账号信息，跳过验证
             if not self.mt5_account_id:
