@@ -139,6 +139,8 @@ class MT5ManagerApp:
             self.license_tab = LicenseTab(self.notebook, self)
         if self.mode in ('unified', 'slave'):
             SlaveConfigTab(self.notebook, self)
+        if self.mode == 'slave':
+            self.license_tab = LicenseTab(self.notebook, self)
         self.live_data_tab = LiveDataTab(self.notebook, self)
         self.monitoring_tab = MonitoringTab(self.notebook, self)
         LogsTab(self.notebook, self)
