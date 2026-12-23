@@ -269,81 +269,76 @@ class SlaveSignalReceiver:
 
     def _check_authorization(self) -> dict:
         """
-        检查服务授权状态
-        
+        检查服务授权状态（启动前强制校验，必须拿到真实 MT5 账号）
+
         Returns:
             dict: {'authorized': bool, 'message': str, 'status': str}
         """
-        try:
-            # 获取代理服务器 URL
-            proxy_url = self.config.get('account_reporter', {}).get('proxy_url', 'https://trademind.work/auth-proxy')
-            
-            # 如果没有 MT5 账号信息，跳过验证
-            if not self.mt5_account_id:
-                return {
-                    'authorized': True,
-                    'message': 'Unable to verify - no account info',
-                    'status': 'unknown'
-                }
-            
-            # 调用验证接口
-            import requests
-            
-            verify_url = f"{proxy_url.rstrip('/')}/mt5/verify"
-            
-            payload = {
-                'account': self.mt5_account_id,
-                'ea': 'TradeMind-Follow-System-trademind-follow'
+        if not self.mt5_account_id:
+            return {
+                'authorized': False,
+                'message': '未能读取 MT5 账号，无法验证授权',
+                'status': 'invalid',
             }
-            
-            self.logger.debug(f"Checking authorization: {verify_url}")
-            
-            response = requests.post(verify_url, json=payload, timeout=5)
-            
-            if response.status_code == 200:
-                result = response.json()
-                
-                # 检查授权状态
-                if result.get('authorized', False):
-                    return {
-                        'authorized': True,
-                        'message': 'Authorization valid',
-                        'expire_date': result.get('expire_date', ''),
-                        'status': 'valid'
-                    }
-                else:
-                    # 未授权或已过期
+
+        proxy_url = self.config.get('account_reporter', {}).get('proxy_url', 'https://trademind.work/auth-proxy')
+        verify_url = f"{proxy_url.rstrip('/')}/mt5/verify"
+        payload = {
+            'account': self.mt5_account_id,
+            'ea': 'TradeMind-Follow-System-trademind-follow',
+        }
+
+        try:
+            import requests
+        except ImportError:
+            self.logger.error("requests module not installed, cannot verify authorization")
+            return {
+                'authorized': False,
+                'message': '缺少 requests 模块，无法验证授权',
+                'status': 'error',
+            }
+
+        last_error = ''
+        for attempt in range(1, 4):
+            try:
+                self.logger.debug(f"Checking authorization ({attempt}/3): {verify_url}")
+                response = requests.post(verify_url, json=payload, timeout=6)
+
+                if response.status_code == 200:
+                    result = response.json()
+                    if result.get('authorized', False):
+                        return {
+                            'authorized': True,
+                            'message': 'Authorization valid',
+                            'expire_date': result.get('expire_date', ''),
+                            'status': 'valid',
+                        }
                     status = result.get('status', 'invalid')
-                    
                     if status == 'expired':
                         return {
                             'authorized': False,
                             'message': '服务已过期，请续费',
-                            'status': 'expired'
+                            'status': 'expired',
                         }
-                    else:
-                        return {
-                            'authorized': False,
-                            'message': '服务未授权，请购买',
-                            'status': 'invalid'
-                        }
-            else:
-                # 验证接口不可用，默认允许（避免误杀）
-                self.logger.warning(f"Auth server returned status {response.status_code}, allowing by default")
-                return {
-                    'authorized': True,
-                    'message': 'Auth server unavailable, allowing by default',
-                    'status': 'unknown'
-                }
-                
-        except Exception as e:
-            # 网络错误或其他异常，默认允许
-            self.logger.warning(f"Authorization check failed with error: {e}, allowing by default")
-            return {
-                'authorized': True,
-                'message': f'Auth error: {str(e)}, allowing by default',
-                'status': 'unknown'
-            }
+                    return {
+                        'authorized': False,
+                        'message': result.get('message') or '服务未授权，请购买',
+                        'status': 'invalid',
+                    }
+
+                last_error = f"HTTP {response.status_code}"
+            except Exception as e:
+                last_error = str(e)
+
+            if attempt < 3:
+                time.sleep(2)
+
+        self.logger.warning(f"Authorization check failed (fail-closed): {last_error}")
+        return {
+            'authorized': False,
+            'message': f'无法连接授权服务器，请检查网络后重试（{last_error}）',
+            'status': 'error',
+        }
 
     def initialize_mt5(self) -> bool:
         """
@@ -352,34 +347,10 @@ class SlaveSignalReceiver:
         支持指定 Terminal 路径（不同券商的终端）
         """
         try:
-            # === 授权检测 ===
             print(f"\n{'='*60}")
             print(f"🚀 启动 Slave 信号接收器...")
-            print(f"{'='*60}")
-            
-            print(f"\n🔐 正在验证服务授权...")
-            self.logger.info("Checking service authorization...")
-            
-            auth_result = self._check_authorization()
-            
-            if not auth_result['authorized']:
-                print(f"\n{'='*60}")
-                print(f"⚠️  {auth_result['message']}")
-                print(f"{'='*60}")
-                
-                self.logger.warning(f"Authorization check failed: {auth_result['message']}")
-                self.logger.info("Please visit https://trademind.work to purchase or renew service")
-                
-                print(f"\n⏳ 程序将在 10 秒后退出...")
-                print(f"🔗 请访问: https://trademind.work")
-                print(f"{'='*60}\n")
-                
-                time.sleep(10)
-                sys.exit(1)
-            
-            print(f"✅ 授权验证成功")
             print(f"{'='*60}\n")
-            
+
             if mt5 is None:
                 message = mt5_unavailable_message()
                 self.logger.error(message)
@@ -449,6 +420,28 @@ class SlaveSignalReceiver:
 
             self.mt5_account_id = account_info.login
             
+            # === 授权检测（必须在读取到真实 MT5 账号之后执行）===
+            print(f"\n🔐 正在验证服务授权...")
+            self.logger.info("Checking service authorization...")
+            auth_result = self._check_authorization()
+            if not auth_result['authorized']:
+                print(f"\n{'='*60}")
+                print(f"⚠️  {auth_result['message']}")
+                print(f"{'='*60}")
+                self.logger.warning(f"Authorization check failed: {auth_result['message']}")
+                self.logger.info("Please visit https://trademind.work to purchase or renew service")
+                print(f"\n⏳ 程序将在 10 秒后退出...")
+                print(f"🔗 请访问: https://trademind.work")
+                print(f"{'='*60}\n")
+                try:
+                    mt5.shutdown()
+                except Exception:
+                    pass
+                time.sleep(10)
+                sys.exit(1)
+            print("✅ 授权验证成功")
+            print(f"{'='*60}\n")
+
             # 终端输出账户信息
             print(f"\n✅ MT5 连接成功!")
             print(f"   账号: {self.mt5_account_id}")
