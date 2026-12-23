@@ -258,7 +258,6 @@ jobs:
             --hidden-import "common.mt5_runtime" `
             --hidden-import "common.tk_scroll" `
             --hidden-import "common.account_reporter" `
-            --hidden-import "master.auth_manager" `
             --hidden-import "services" `
             --hidden-import "services.mt5_detector" `
             --hidden-import "services.process_manager" `
@@ -714,7 +713,6 @@ jobs:
             --hidden-import tkinter.messagebox
             --hidden-import tkinter.filedialog
             --hidden-import psutil
-            --hidden-import master.auth_manager
             --hidden-import common.i18n
             --hidden-import common.models
             --hidden-import common.utils

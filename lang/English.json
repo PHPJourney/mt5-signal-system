@@ -10,23 +10,21 @@
   "MENU_EXIT": "Exit",
   "MENU_CLEAR_LOGS": "Clear Logs",
   "MENU_ABOUT": "About",
-  
   "TAB_DASHBOARD": "📊 Dashboard",
   "TAB_MASTER_CONFIG": "⚙️ Master Config",
   "TAB_SLAVE_CONFIG": "⚙️ Slave Config",
-  "TAB_LICENSE": "🔐 License",
+  "TAB_LICENSE": "🔐 License Status",
   "TAB_LIVE_DATA": "📦 Orders/Positions/History",
   "TAB_MONITORING": "📈 Monitoring",
   "TAB_LOGS": "📋 Logs",
-
-  "LICENSE_TITLE": "License Management",
+  "LICENSE_TITLE": "License Status",
   "LICENSE_GENERATE": "Generate License",
   "LICENSE_VALIDATE": "Validate License",
   "LICENSE_REVOKE": "Revoke License",
   "LICENSE_STATS": "Statistics",
   "LICENSE_CLIENT_NAME": "Client Name:",
   "LICENSE_KEY": "License Key",
-  "LICENSE_STATUS": "Status",
+  "LICENSE_STATUS": "Result",
   "LICENSE_CONNECTIONS": "Connections",
   "LICENSE_EXPIRE_DATE": "Expire Date",
   "LICENSE_DAYS": "Valid Days:",
@@ -42,7 +40,6 @@
   "LICENSE_ACTIVE": "Active",
   "LICENSE_EXPIRED": "Expired",
   "LICENSE_REVOKED": "Revoked",
-  
   "DASHBOARD_TITLE": "TradeMind MT5 - Control Panel",
   "DASHBOARD_TITLE_MASTER": "TradeMind MT5 - Signal Manager",
   "DASHBOARD_TITLE_SLAVE": "TradeMind MT5 - Copy Trading",
@@ -61,7 +58,6 @@
   "BTN_SAVE": "Save",
   "BTN_RESET": "Reset",
   "BTN_BROWSE": "Browse",
-  
   "MSG_MASTER_STARTED": "Master service started",
   "MSG_MASTER_STOPPED": "Master service stopped",
   "MSG_SLAVE_STARTED": "Slave service started",
@@ -76,10 +72,8 @@
   "MSG_CONFIG_LOADED": "Configuration loaded",
   "CONFIG_ERROR": "Configuration Error",
   "MSG_CONFIG_SAVE_FAILED": "Failed to save configuration",
-  
   "ABOUT_TITLE": "About TradeMind MT5",
   "ABOUT_TEXT": "TradeMind MT5 v1.0\n\nIntelligent Trading Strategy Platform\n\nFeatures:\n- Master Strategy Engine Management\n- Slave Execution Node Management\n- MQTT Signal Distribution\n- Real-time Monitoring and Logging\n\n© 2024 TradeMind",
-  
   "CONFIG_MQTT_SETTINGS": "MQTT Settings",
   "CONFIG_MT5_SETTINGS": "MT5 Terminal Selection",
   "CONFIG_SIGNAL_SETTINGS": "Signal Settings",
@@ -145,7 +139,6 @@
   "CONFIG_MAGIC_NUMBER": "Magic Number:",
   "CONFIG_SLIPPAGE": "Slippage (points):",
   "CONFIG_COMMENT_PREFIX": "Comment Prefix:",
-  
   "MONITORING_CONNECTION_STATUS": "Connection Status",
   "MONITORING_SIGNAL_HISTORY": "Signal History",
   "MONITORING_SIGNAL_STATS": "Signal Statistics",
@@ -157,7 +150,6 @@
   "MONITORING_DISCONNECTED": "● Disconnected",
   "MONITORING_CONNECTING": "● Connecting...",
   "MONITORING_OFFLINE": "● Offline",
-  
   "LOGS_SELECT_FILE": "Log File:",
   "LOGS_CONTENT": "Log Content",
   "LOGS_REFRESH": "Refresh",
@@ -168,5 +160,14 @@
   "LOGS_FILE_NOT_EXIST": "Log file does not exist",
   "LOGS_MASTER_LOG": "Master Log",
   "LOGS_SLAVE_LOG": "Slave Log",
-  "LOGS_MANAGER_LOG": "Manager Log"
+  "LOGS_MANAGER_LOG": "Manager Log",
+  "LICENSE_SERVER": "Auth Server:",
+  "LICENSE_ACCOUNT": "MT5 Account:",
+  "LICENSE_VERIFY": "Verify License",
+  "LICENSE_STATUS_VALID": "License Valid",
+  "LICENSE_STATUS_INVALID": "License Invalid",
+  "LICENSE_STATUS_EXPIRED": "License Expired",
+  "LICENSE_MESSAGE": "Message",
+  "LICENSE_LAST_CHECK": "Last Check",
+  "LICENSE_NO_ACCOUNT": "Please enter a valid MT5 account"
 }

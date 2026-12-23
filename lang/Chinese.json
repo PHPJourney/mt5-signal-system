@@ -10,25 +10,23 @@
   "MENU_EXIT": "退出",
   "MENU_CLEAR_LOGS": "清理日志",
   "MENU_ABOUT": "关于",
-  
   "TAB_DASHBOARD": "📊 仪表板",
   "TAB_MASTER_CONFIG": "⚙️ Master 配置",
   "TAB_SLAVE_CONFIG": "⚙️ Slave 配置",
-  "TAB_LICENSE": "🔐 授权管理",
+  "TAB_LICENSE": "🔐 授权状态",
   "TAB_LIVE_DATA": "📦 订单/持仓/历史",
   "TAB_MONITORING": "📈 实时监控",
   "TAB_LOGS": "📋 日志查看",
-
-  "LICENSE_TITLE": "授权许可证管理",
+  "LICENSE_TITLE": "授权状态",
   "LICENSE_GENERATE": "生成许可证",
   "LICENSE_VALIDATE": "验证许可证",
   "LICENSE_REVOKE": "吊销许可证",
   "LICENSE_STATS": "授权统计",
   "LICENSE_CLIENT_NAME": "客户名称:",
   "LICENSE_KEY": "许可证密钥",
-  "LICENSE_STATUS": "状态",
+  "LICENSE_STATUS": "授权结果",
   "LICENSE_CONNECTIONS": "连接数",
-  "LICENSE_EXPIRE_DATE": "过期时间",
+  "LICENSE_EXPIRE_DATE": "到期时间",
   "LICENSE_DAYS": "有效天数:",
   "LICENSE_MAX_CONNECTIONS": "最大连接数:",
   "LICENSE_ENTER_NAME": "请输入客户名称",
@@ -42,7 +40,6 @@
   "LICENSE_ACTIVE": "活跃",
   "LICENSE_EXPIRED": "已过期",
   "LICENSE_REVOKED": "已吊销",
-  
   "DASHBOARD_TITLE": "TradeMind MT5 - 控制面板",
   "DASHBOARD_TITLE_MASTER": "TradeMind MT5 - 喊单管理",
   "DASHBOARD_TITLE_SLAVE": "TradeMind MT5 - 跟单管理",
@@ -61,7 +58,6 @@
   "BTN_SAVE": "保存",
   "BTN_RESET": "重置",
   "BTN_BROWSE": "浏览",
-  
   "MSG_MASTER_STARTED": "Master 服务已启动",
   "MSG_MASTER_STOPPED": "Master 服务已停止",
   "MSG_SLAVE_STARTED": "Slave 服务已启动",
@@ -76,10 +72,8 @@
   "MSG_CONFIG_LOADED": "配置已加载",
   "CONFIG_ERROR": "配置错误",
   "MSG_CONFIG_SAVE_FAILED": "保存配置失败",
-  
   "ABOUT_TITLE": "关于 TradeMind MT5",
   "ABOUT_TEXT": "TradeMind MT5 v1.0\n\n智能交易策略管理平台\n\n功能：\n- Master 策略引擎管理\n- Slave 执行节点管理\n- MQTT 信号分发\n- 实时监控和日志\n\n© 2024 TradeMind",
-  
   "CONFIG_MQTT_SETTINGS": "MQTT 设置",
   "CONFIG_MT5_SETTINGS": "MT5 终端选择",
   "CONFIG_SIGNAL_SETTINGS": "信号配置",
@@ -145,7 +139,6 @@
   "CONFIG_MAGIC_NUMBER": "魔术数字:",
   "CONFIG_SLIPPAGE": "滑点(点):",
   "CONFIG_COMMENT_PREFIX": "注释前缀:",
-  
   "MONITORING_CONNECTION_STATUS": "连接状态",
   "MONITORING_SIGNAL_HISTORY": "信号历史",
   "MONITORING_SIGNAL_STATS": "信号统计",
@@ -157,7 +150,6 @@
   "MONITORING_DISCONNECTED": "● 未连接",
   "MONITORING_CONNECTING": "● 连接中...",
   "MONITORING_OFFLINE": "● 离线",
-  
   "LOGS_SELECT_FILE": "日志文件:",
   "LOGS_CONTENT": "日志内容",
   "LOGS_REFRESH": "刷新",
@@ -168,5 +160,14 @@
   "LOGS_FILE_NOT_EXIST": "日志文件不存在",
   "LOGS_MASTER_LOG": "Master 日志",
   "LOGS_SLAVE_LOG": "Slave 日志",
-  "LOGS_MANAGER_LOG": "管理器日志"
+  "LOGS_MANAGER_LOG": "管理器日志",
+  "LICENSE_SERVER": "授权服务器:",
+  "LICENSE_ACCOUNT": "MT5 账号:",
+  "LICENSE_VERIFY": "验证授权",
+  "LICENSE_STATUS_VALID": "授权有效",
+  "LICENSE_STATUS_INVALID": "授权无效",
+  "LICENSE_STATUS_EXPIRED": "授权已过期",
+  "LICENSE_MESSAGE": "说明",
+  "LICENSE_LAST_CHECK": "最后检查",
+  "LICENSE_NO_ACCOUNT": "请输入有效的 MT5 账号"
 }

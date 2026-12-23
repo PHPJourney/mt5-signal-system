@@ -1,233 +1,134 @@
 # ui/license.py
-"""授权管理模块"""
+"""授权状态模块（后台统一授权，客户端只读查询）"""
+import json
 import tkinter as tk
+import urllib.error
+import urllib.request
 from tkinter import ttk, messagebox
 
 from common.i18n import _
-from common.tk_scroll import bind_widget_mousewheel
-from master.auth_manager import LicenseManager
 
 
 class LicenseTab:
-    """授权管理选项卡"""
+    """授权状态选项卡"""
 
     def __init__(self, notebook, app):
         self.app = app
         self.frame = ttk.Frame(notebook)
         notebook.add(self.frame, text=_("TAB_LICENSE"))
 
-        base_dir = app.base_dir
-        self.license_manager = LicenseManager(
-            str(base_dir / "config" / "licenses.json"),
-            str(base_dir / "logs" / "license.log")
-        )
-
         self.create_ui()
-        self.refresh_licenses()
+        self.auto_fill_account()
+        self.frame.after(500, self.verify_license)
+
+    def _proxy_url(self):
+        config_name = 'slave_config' if getattr(self.app, 'mode', 'unified') == 'slave' else 'master_config'
+        config = self.app.config_manager.load_config(config_name)
+        return config.get('account_reporter', {}).get('proxy_url', 'http://localhost:5000')
 
     def create_ui(self):
         header = ttk.Frame(self.frame)
         header.pack(fill=tk.X, padx=10, pady=(10, 5))
+        ttk.Label(header, text=_("LICENSE_TITLE"), font=('Arial', 14, 'bold')).pack(side=tk.LEFT)
 
-        ttk.Label(
-            header,
-            text=_("LICENSE_TITLE"),
-            font=('Arial', 14, 'bold')
-        ).pack(side=tk.LEFT)
+        form = ttk.LabelFrame(self.frame, text=_("LICENSE_VERIFY"), padding=10)
+        form.pack(fill=tk.X, padx=10, pady=5)
 
-        btn_frame = ttk.Frame(self.frame)
-        btn_frame.pack(fill=tk.X, padx=10, pady=5)
+        row = 0
+        ttk.Label(form, text=_("LICENSE_SERVER")).grid(row=row, column=0, sticky=tk.W, pady=3)
+        self.server_var = tk.StringVar(value=self._proxy_url())
+        ttk.Entry(form, textvariable=self.server_var, width=50).grid(row=row, column=1, padx=5, sticky=tk.W)
+        row += 1
 
-        ttk.Button(
-            btn_frame,
-            text=_("LICENSE_GENERATE"),
-            command=self.generate_license
-        ).pack(side=tk.LEFT, padx=3)
-        ttk.Button(
-            btn_frame,
-            text=_("LICENSE_VALIDATE"),
-            command=self.validate_license
-        ).pack(side=tk.LEFT, padx=3)
-        ttk.Button(
-            btn_frame,
-            text=_("LICENSE_REVOKE"),
-            command=self.revoke_license
-        ).pack(side=tk.LEFT, padx=3)
-        ttk.Button(
-            btn_frame,
-            text=_("BTN_REFRESH"),
-            command=self.refresh_licenses
-        ).pack(side=tk.LEFT, padx=3)
-        ttk.Button(
-            btn_frame,
-            text=_("LICENSE_STATS"),
-            command=self.show_stats
-        ).pack(side=tk.LEFT, padx=3)
+        ttk.Label(form, text=_("LICENSE_ACCOUNT")).grid(row=row, column=0, sticky=tk.W, pady=3)
+        self.account_var = tk.StringVar()
+        ttk.Entry(form, textvariable=self.account_var, width=30).grid(row=row, column=1, padx=5, sticky=tk.W)
+        row += 1
 
-        tree_frame = ttk.Frame(self.frame)
-        tree_frame.pack(fill=tk.BOTH, expand=True, padx=10, pady=5)
-
-        columns = ("client", "key", "status", "connections", "expire_date")
-        self.license_tree = ttk.Treeview(
-            tree_frame, columns=columns, show="headings", height=15
+        ttk.Button(form, text=_("LICENSE_VERIFY"), command=self.verify_license).grid(
+            row=row, column=1, sticky=tk.W, padx=5, pady=5
         )
-        headings = {
-            "client": _("LICENSE_CLIENT_NAME"),
-            "key": _("LICENSE_KEY"),
-            "status": _("LICENSE_STATUS"),
-            "connections": _("LICENSE_CONNECTIONS"),
-            "expire_date": _("LICENSE_EXPIRE_DATE"),
-        }
-        widths = {
-            "client": 160,
-            "key": 360,
-            "status": 90,
-            "connections": 100,
-            "expire_date": 190,
-        }
-        for column in columns:
-            self.license_tree.heading(column, text=headings[column])
-            self.license_tree.column(column, width=widths[column], anchor=tk.W)
 
-        scrollbar = ttk.Scrollbar(
-            tree_frame, orient="vertical", command=self.license_tree.yview
+        result = ttk.LabelFrame(self.frame, text=_("LICENSE_STATUS"), padding=10)
+        result.pack(fill=tk.X, padx=10, pady=5)
+
+        self.status_var = tk.StringVar(value="-")
+        self.status_label = ttk.Label(result, textvariable=self.status_var, font=('Arial', 12, 'bold'))
+        self.status_label.grid(row=0, column=0, sticky=tk.W, pady=3)
+
+        self.expire_var = tk.StringVar(value="-")
+        ttk.Label(result, text=f"{_('LICENSE_EXPIRE_DATE')}:").grid(row=1, column=0, sticky=tk.W, pady=3)
+        ttk.Label(result, textvariable=self.expire_var).grid(row=1, column=1, sticky=tk.W, pady=3)
+
+        self.message_var = tk.StringVar(value="-")
+        ttk.Label(result, text=f"{_('LICENSE_MESSAGE')}:").grid(row=2, column=0, sticky=tk.W, pady=3)
+        ttk.Label(result, textvariable=self.message_var, wraplength=600).grid(row=2, column=1, sticky=tk.W, pady=3)
+
+        self.checked_var = tk.StringVar(value="-")
+        ttk.Label(result, text=f"{_('LICENSE_LAST_CHECK')}:").grid(row=3, column=0, sticky=tk.W, pady=3)
+        ttk.Label(result, textvariable=self.checked_var).grid(row=3, column=1, sticky=tk.W, pady=3)
+
+        tip = ttk.Label(
+            self.frame,
+            text="授权由后台服务器统一发放和管理，客户端不提供生成/吊销许可证功能。",
+            foreground="gray"
         )
-        self.license_tree.configure(yscrollcommand=scrollbar.set)
-        self.license_tree.pack(side=tk.LEFT, fill=tk.BOTH, expand=True)
-        scrollbar.pack(side=tk.RIGHT, fill=tk.Y)
-        bind_widget_mousewheel(self.license_tree)
+        tip.pack(anchor=tk.W, padx=12, pady=5)
 
-    def refresh_licenses(self):
-        for item in self.license_tree.get_children():
-            self.license_tree.delete(item)
-
+    def auto_fill_account(self):
         try:
-            licenses = self.license_manager.list_licenses()
-            for lic in licenses:
-                self.license_tree.insert(
-                    '', tk.END,
-                    values=(
-                        lic.get('client_name', ''),
-                        lic.get('license_key', ''),
-                        lic.get('status', ''),
-                        lic.get('connections', ''),
-                        lic.get('expire_date', ''),
-                    )
-                )
-        except Exception as e:
-            messagebox.showerror(_("MSG_ERROR"), str(e))
+            terminals = self.app.mt5_detector.detect_terminals()
+            if terminals:
+                login = terminals[0].get('login', '')
+                if login and login != '未知':
+                    self.account_var.set(login)
+        except Exception:
+            pass
 
-    def generate_license(self):
-        dialog = tk.Toplevel(self.frame)
-        dialog.title(_("LICENSE_GENERATE"))
-        dialog.geometry("420x300")
-        dialog.transient(self.frame)
-        dialog.grab_set()
-
-        ttk.Label(dialog, text=_("LICENSE_CLIENT_NAME")).pack(pady=(12, 3))
-        name_var = tk.StringVar()
-        ttk.Entry(dialog, textvariable=name_var, width=42).pack(pady=3)
-
-        ttk.Label(dialog, text=_("LICENSE_DAYS")).pack(pady=(8, 3))
-        days_var = tk.StringVar(value="365")
-        ttk.Entry(dialog, textvariable=days_var, width=42).pack(pady=3)
-
-        ttk.Label(dialog, text=_("LICENSE_MAX_CONNECTIONS")).pack(pady=(8, 3))
-        conn_var = tk.StringVar(value="1")
-        ttk.Entry(dialog, textvariable=conn_var, width=42).pack(pady=3)
-
-        result_label = ttk.Label(dialog, text="", wraplength=390, foreground="blue")
-        result_label.pack(pady=10)
-
-        def do_generate():
-            name = name_var.get().strip()
-            if not name:
-                messagebox.showwarning(_("MSG_WARNING"), _("LICENSE_ENTER_NAME"))
-                return
-            try:
-                days = int(days_var.get())
-                max_conn = int(conn_var.get())
-            except ValueError:
-                messagebox.showerror(_("MSG_ERROR"), _("LICENSE_INVALID_NUMBER"))
-                return
-
-            try:
-                key = self.license_manager.generate_license_key(name, days, max_conn)
-                result_label.config(text=f"{_('LICENSE_KEY')}: {key}")
-                self.refresh_licenses()
-            except Exception as e:
-                messagebox.showerror(_("MSG_ERROR"), str(e))
-
-        ttk.Button(dialog, text=_("LICENSE_GENERATE"), command=do_generate).pack(pady=4)
-        ttk.Button(dialog, text=_("MENU_EXIT"), command=dialog.destroy).pack(pady=4)
-
-    def validate_license(self):
-        selected = self.license_tree.selection()
-        default_key = ""
-        if selected:
-            default_key = self.license_tree.item(selected[0])['values'][1]
-
-        dialog = tk.Toplevel(self.frame)
-        dialog.title(_("LICENSE_VALIDATE"))
-        dialog.geometry("480x300")
-        dialog.transient(self.frame)
-        dialog.grab_set()
-
-        ttk.Label(dialog, text=_("LICENSE_KEY")).pack(pady=(12, 3))
-        key_var = tk.StringVar(value=default_key)
-        ttk.Entry(dialog, textvariable=key_var, width=58).pack(pady=3)
-
-        result_text = tk.Text(dialog, height=9, width=58)
-        result_text.pack(pady=10)
-
-        def do_validate():
-            key = key_var.get().strip()
-            if not key:
-                return
-            result = self.license_manager.validate_license(key)
-            result_text.delete(1.0, tk.END)
-            if result.get('valid'):
-                result_text.insert(tk.END, f"✓ {_('LICENSE_VALID')}\n\n")
-                for name, value in result.get('data', {}).items():
-                    result_text.insert(tk.END, f"{name}: {value}\n")
-            else:
-                result_text.insert(
-                    tk.END,
-                    f"✗ {_('LICENSE_INVALID')}\n{result.get('message', 'Unknown')}\n"
-                )
-
-        ttk.Button(dialog, text=_("LICENSE_VALIDATE"), command=do_validate).pack(pady=4)
-        ttk.Button(dialog, text=_("MENU_EXIT"), command=dialog.destroy).pack(pady=4)
-
-    def revoke_license(self):
-        selected = self.license_tree.selection()
-        if not selected:
-            messagebox.showwarning(_("MSG_WARNING"), _("LICENSE_SELECT_FIRST"))
+    def verify_license(self):
+        import time
+        server = self.server_var.get().strip().rstrip('/')
+        account_text = self.account_var.get().strip()
+        if not server:
+            messagebox.showwarning(_("MSG_WARNING"), _("LICENSE_NO_ACCOUNT"))
             return
-        license_key = self.license_tree.item(selected[0])['values'][1]
-        if not messagebox.askyesno(_("LICENSE_REVOKE"), _("LICENSE_REVOKE_CONFIRM")):
+        if not account_text.isdigit():
+            messagebox.showwarning(_("MSG_WARNING"), _("LICENSE_NO_ACCOUNT"))
             return
-        try:
-            if self.license_manager.revoke_license(license_key):
-                self.refresh_licenses()
-            else:
-                messagebox.showerror(_("MSG_ERROR"), _("LICENSE_REVOKE_FAILED"))
-        except Exception as e:
-            messagebox.showerror(_("MSG_ERROR"), str(e))
 
-    def show_stats(self):
+        url = f"{server}/mt5/verify"
+        payload = json.dumps({
+            'account': int(account_text),
+            'ea': 'TradeMind-Follow-System-trademind-follow',
+        }).encode('utf-8')
+        request = urllib.request.Request(
+            url, data=payload,
+            headers={'Content-Type': 'application/json'},
+            method='POST'
+        )
         try:
-            licenses = self.license_manager.list_licenses()
-            total = len(licenses)
-            active = sum(1 for lic in licenses if lic.get('status') == 'active')
-            expired = sum(1 for lic in licenses if lic.get('status') == 'expired')
-            revoked = sum(1 for lic in licenses if lic.get('status') == 'revoked')
-            messagebox.showinfo(
-                _("LICENSE_STATS"),
-                f"{_('LICENSE_TOTAL')}: {total}\n"
-                f"{_('LICENSE_ACTIVE')}: {active}\n"
-                f"{_('LICENSE_EXPIRED')}: {expired}\n"
-                f"{_('LICENSE_REVOKED')}: {revoked}"
-            )
+            with urllib.request.urlopen(request, timeout=6) as response:
+                data = json.loads(response.read().decode('utf-8'))
         except Exception as e:
-            messagebox.showerror(_("MSG_ERROR"), str(e))
+            self.status_var.set(_("LICENSE_STATUS_INVALID"))
+            self.status_label.config(foreground="red")
+            self.expire_var.set("-")
+            self.message_var.set(str(e))
+            self.checked_var.set(time.strftime('%Y-%m-%d %H:%M:%S'))
+            return
+
+        authorized = bool(data.get('authorized'))
+        status = data.get('status', 'unknown')
+        if authorized:
+            self.status_var.set(_("LICENSE_STATUS_VALID"))
+            self.status_label.config(foreground="green")
+        elif status == 'expired':
+            self.status_var.set(_("LICENSE_STATUS_EXPIRED"))
+            self.status_label.config(foreground="red")
+        else:
+            self.status_var.set(_("LICENSE_STATUS_INVALID"))
+            self.status_label.config(foreground="red")
+
+        self.expire_var.set(data.get('expire_date') or '-')
+        self.message_var.set(data.get('message') or '-')
+        self.checked_var.set(time.strftime('%Y-%m-%d %H:%M:%S'))
