@@ -10,6 +10,20 @@ def _tk_major():
         return 8
 
 
+def _supports_touchpad():
+    return sys.platform == 'darwin' and _tk_major() >= 9
+
+
+def _safe_bind(widget, sequence, func, bind_all=False):
+    try:
+        if bind_all:
+            widget.bind_all(sequence, func, add="+")
+        else:
+            widget.bind(sequence, func, add="+")
+    except tk.TclError:
+        pass
+
+
 def _wheel_units(event):
     """将鼠标滚轮事件转换为滚动单位（正数向下，负数向上）"""
     num = getattr(event, 'num', None)
@@ -73,10 +87,11 @@ def bind_canvas_mousewheel(canvas):
             canvas.yview_scroll(units, "units")
         return "break"
 
-    canvas.bind_all("<MouseWheel>", on_wheel, add="+")
-    canvas.bind_all("<TouchpadScroll>", on_touchpad, add="+")
-    canvas.bind_all("<Button-4>", on_wheel, add="+")
-    canvas.bind_all("<Button-5>", on_wheel, add="+")
+    _safe_bind(canvas, "<MouseWheel>", on_wheel, bind_all=True)
+    if _supports_touchpad():
+        _safe_bind(canvas, "<TouchpadScroll>", on_touchpad, bind_all=True)
+    _safe_bind(canvas, "<Button-4>", on_wheel, bind_all=True)
+    _safe_bind(canvas, "<Button-5>", on_wheel, bind_all=True)
     return on_wheel
 
 
@@ -94,8 +109,9 @@ def bind_widget_mousewheel(widget):
             widget.yview_scroll(units, "units")
         return "break"
 
-    widget.bind("<MouseWheel>", on_wheel, add="+")
-    widget.bind("<TouchpadScroll>", on_touchpad, add="+")
-    widget.bind("<Button-4>", on_wheel, add="+")
-    widget.bind("<Button-5>", on_wheel, add="+")
+    _safe_bind(widget, "<MouseWheel>", on_wheel)
+    if _supports_touchpad():
+        _safe_bind(widget, "<TouchpadScroll>", on_touchpad)
+    _safe_bind(widget, "<Button-4>", on_wheel)
+    _safe_bind(widget, "<Button-5>", on_wheel)
     return on_wheel
