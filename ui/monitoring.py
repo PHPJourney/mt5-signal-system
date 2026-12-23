@@ -167,6 +167,21 @@ class MonitoringTab:
                                     else:
                                         status_text = f"MT5连接 (MQTT断开)"
                                         status_color = "orange"
+                                    latency_parts = []
+                                    for key, label in (
+                                        ('mqtt_latency_ms', 'MQTT'),
+                                        ('signal_latency_ms', '信号'),
+                                        ('server_latency_ms', '服务器'),
+                                        ('mt5_latency_ms', 'MT5'),
+                                    ):
+                                        val = info.get(key)
+                                        if val:
+                                            try:
+                                                latency_parts.append(f"{label} {float(val):.1f}ms")
+                                            except ValueError:
+                                                pass
+                                    if latency_parts:
+                                        status_text += " | " + " / ".join(latency_parts)
                                 else:
                                     status_text = "心跳超时 (可能已停止)"
                                     status_color = "red"
@@ -225,6 +240,21 @@ class MonitoringTab:
                                     else:
                                         status_text = f"MT5连接 (MQTT断开)"
                                         status_color = "orange"
+                                    latency_parts = []
+                                    for key, label in (
+                                        ('mqtt_latency_ms', 'MQTT'),
+                                        ('signal_latency_ms', '信号'),
+                                        ('server_latency_ms', '服务器'),
+                                        ('mt5_latency_ms', 'MT5'),
+                                    ):
+                                        val = info.get(key)
+                                        if val:
+                                            try:
+                                                latency_parts.append(f"{label} {float(val):.1f}ms")
+                                            except ValueError:
+                                                pass
+                                    if latency_parts:
+                                        status_text += " | " + " / ".join(latency_parts)
                                 else:
                                     status_text = "心跳超时 (可能已停止)"
                                     status_color = "red"

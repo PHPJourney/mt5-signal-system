@@ -60,6 +60,9 @@ class LiveDataTab:
             ('margin_free', '可用预付款'), ('margin_level', '预付款比例'),
             ('profit', '浮动盈亏'), ('credit', '信用'), ('leverage', '杠杆'),
             ('currency', '币种'),
+            ('mqtt_rtt_ms', 'MQTT延迟'), ('broker_tcp_ms', 'Broker TCP'),
+            ('server_http_ms', '服务器延迟'), ('mt5_api_ms', 'MT5延迟'),
+            ('signal_latency_ms', '信号延迟'),
         ]
         for idx, (key, label) in enumerate(fields):
             r, c = divmod(idx, 4)
@@ -167,7 +170,13 @@ class LiveDataTab:
         self.status_var.set(f"最后更新: {updated}")
 
         account = state.get('account', {}) or {}
+        latency = state.get('latency', {}) or {}
+        latency_keys = {'mqtt_rtt_ms', 'broker_tcp_ms', 'server_http_ms', 'mt5_api_ms', 'signal_latency_ms'}
         for key, var in self.account_vars.items():
+            if key in latency_keys:
+                value = latency.get(key)
+                var.set(f"{float(value):.1f} ms" if isinstance(value, (int, float)) else '-')
+                continue
             value = account.get(key, '-')
             if key in ('balance', 'equity', 'margin', 'margin_free', 'profit', 'credit'):
                 var.set(self._format_number(value))

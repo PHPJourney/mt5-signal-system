@@ -17,6 +17,7 @@ sys.path.insert(0, str(Path(__file__).parent.parent))
 
 from common.mqtt_client import MQTTClient
 from common.account_reporter import AccountReporter
+from common.latency import LatencyTracker
 from common.mt5_runtime import get_mt5_module, mt5_unavailable_message
 from common.utils import setup_logger, get_resource_path
 
@@ -176,6 +177,16 @@ class SlaveSignalReceiver:
 
         # 初始化MQTT客户端
         self.mqtt_client = MQTTClient(self.config['mqtt'], is_master=False)
+
+        # 延迟检测（MQTT / 服务器 / MT5 / 信号传输）
+        reporter_config = self.config.get('account_reporter', {})
+        self.latency = LatencyTracker(
+            'slave',
+            broker_host=self.config['mqtt'].get('broker'),
+            broker_port=self.config['mqtt'].get('port', 1883),
+            proxy_url=reporter_config.get('proxy_url'),
+            mqtt_client=self.mqtt_client,
+        )
 
         # 设置消息回调
         self.mqtt_client.set_message_callback(self.on_message)
@@ -514,6 +525,14 @@ class SlaveSignalReceiver:
         """
         try:
             signal_type = payload.get('signal_type')
+            sent_at = payload.get('timestamp')
+            if sent_at and hasattr(self, 'latency'):
+                try:
+                    delta_ms = (time.time() - float(sent_at)) * 1000.0
+                    if 0 <= delta_ms < 60000:
+                        self.latency.set('signal_latency_ms', delta_ms)
+                except Exception:
+                    pass
             self.recent_signals.append({
                 'time': payload.get('timestamp') or time.time(),
                 'type': payload.get('action', signal_type or ''),
@@ -1247,6 +1266,7 @@ class SlaveSignalReceiver:
             'positions': [],
             'history': [],
             'signals': list(getattr(self, 'recent_signals', []))[-200:],
+            'latency': self.latency.snapshot() if hasattr(self, 'latency') else {},
         }
         try:
             account = mt5.account_info()
@@ -1363,6 +1383,7 @@ class SlaveSignalReceiver:
             return
 
         self.running = True
+        self.latency.start()
         self.logger.info("Slave receiver started successfully")
         self.logger.info("Heartbeat started (every 30 seconds)")
         
@@ -1402,9 +1423,14 @@ class SlaveSignalReceiver:
                     
                     self.risk_manager.update_position_count(position_count, total_lots)
                     
+                    latency = self.latency.snapshot()
                     self.logger.info(f"💓 Heartbeat - {hours}h {minutes}m {seconds}s | "
                                    f"Account: {self.mt5_account_id} | "
-                                   f"Positions: {position_count} ({total_lots:.2f} lots)")
+                                   f"Positions: {position_count} ({total_lots:.2f} lots) | "
+                                   f"Latency: MQTT={latency.get('mqtt_rtt_ms')}ms "
+                                   f"Signal={latency.get('signal_latency_ms')}ms "
+                                   f"Server={latency.get('server_http_ms')}ms "
+                                   f"MT5={latency.get('mt5_api_ms')}ms")
                     
                     try:
                         heartbeat_file.parent.mkdir(exist_ok=True)
@@ -1416,6 +1442,12 @@ class SlaveSignalReceiver:
                             f.write(f"master_account={self.config.get('master_account', 'N/A')}\n")
                             f.write(f"positions={position_count}\n")
                             f.write(f"total_lots={total_lots:.2f}\n")
+                            f.write(f"mqtt_latency_ms={latency.get('mqtt_rtt_ms') or ''}\n")
+                            f.write(f"mqtt_connect_ms={latency.get('mqtt_connect_ms') or ''}\n")
+                            f.write(f"broker_tcp_ms={latency.get('broker_tcp_ms') or ''}\n")
+                            f.write(f"server_latency_ms={latency.get('server_http_ms') or ''}\n")
+                            f.write(f"mt5_latency_ms={latency.get('mt5_api_ms') or ''}\n")
+                            f.write(f"signal_latency_ms={latency.get('signal_latency_ms') or ''}\n")
                     except Exception as e:
                         self.logger.debug(f"Failed to write heartbeat file: {e}")
                     
@@ -1423,7 +1455,9 @@ class SlaveSignalReceiver:
                 
                 if current_time - last_position_update >= 5.0:
                     try:
+                        api_start = time.perf_counter()
                         positions = mt5.positions_get()
+                        self.latency.set('mt5_api_ms', (time.perf_counter() - api_start) * 1000.0)
                         if positions is not None:
                             position_count = len(positions)
                             total_lots = sum(pos.volume for pos in positions)
@@ -1451,6 +1485,8 @@ class SlaveSignalReceiver:
     def shutdown(self):
         """关闭服务"""
         self.logger.info("Shutting down...")
+        if hasattr(self, 'latency'):
+            self.latency.stop()
         print(f"\n{'='*60}")
         print(f"⏹️  Slave 正在关闭...")
         self.running = False

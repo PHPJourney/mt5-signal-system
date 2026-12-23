@@ -37,6 +37,11 @@ class MQTTClient:
         # username 将从 MT5 动态获取
         self.username = None
 
+        # 延迟检测
+        self.latency_ms = None
+        self.connect_latency_ms = None
+        self._latency_topic = f"{self.topic_prefix}/_latency/{self.client_id}"
+
         # 创建MQTT客户端
         self.client = mqtt.Client(client_id=self.client_id)
         
@@ -72,6 +77,9 @@ class MQTTClient:
             self.logger.info(f"Successfully connected to MQTT broker: {self.broker}:{self.port}")
             self.logger.info(f"Authenticated as: {self.username}")
 
+            # 延迟探测主题（所有客户端）
+            self.client.subscribe(self._latency_topic)
+
             # 订阅主题(从服务器需要订阅)
             if not self.is_master:
                 subscribe_topic = f"{self.topic_prefix}/#"
@@ -89,6 +97,13 @@ class MQTTClient:
         """收到消息回调"""
         try:
             payload = json.loads(msg.payload.decode('utf-8'))
+
+            if msg.topic == self._latency_topic:
+                sent_at = payload.get('ts')
+                if sent_at:
+                    self.latency_ms = max(0.0, (time.time() - float(sent_at)) * 1000.0)
+                return
+
             self.logger.debug(f"Received message on {msg.topic}")
 
             if self.message_callback:
@@ -109,7 +124,9 @@ class MQTTClient:
         """
         try:
             self.logger.info(f"Connecting to MQTT broker: {self.broker}:{self.port}")
+            connect_start = time.perf_counter()
             self.client.connect(self.broker, self.port, 60)
+            self.connect_latency_ms = round((time.perf_counter() - connect_start) * 1000.0, 2)
             self.client.loop_start()
 
             # 等待连接
@@ -178,6 +195,16 @@ class MQTTClient:
         except Exception as e:
             self.logger.error(f"Failed to publish message: {e}")
             return False
+
+    def send_latency_probe(self):
+        """发送 MQTT 延迟探测消息（通过订阅回环测量 RTT）"""
+        if not self.connected:
+            return
+        try:
+            payload = json.dumps({'ts': time.time(), 'client_id': self.client_id})
+            self.client.publish(self._latency_topic, payload, qos=0)
+        except Exception as e:
+            self.logger.debug(f"Failed to send latency probe: {e}")
 
     def set_message_callback(self, callback: Callable):
         """

@@ -129,6 +129,47 @@ class DashboardTab:
         ttk.Button(mt5_frame, text=_("BTN_DETECT_MT5"), 
                   command=self.detect_mt5).pack()
 
+        self.latency_label = ttk.Label(mt5_frame, text="网络延迟: -", foreground="navy")
+        self.latency_label.pack(anchor=tk.W, pady=(6, 0))
+
+    def _latency_summary(self):
+        mode = getattr(self.app, 'mode', 'unified')
+        roles = []
+        if mode in ('unified', 'master'):
+            roles.append(('master', 'Master'))
+        if mode in ('unified', 'slave'):
+            roles.append(('slave', 'Slave'))
+        summaries = []
+        for role, label in roles:
+            hb_path = self.app.base_dir / 'logs' / f'{role}.heartbeat'
+            if not hb_path.exists():
+                summaries.append(f"{label}: 未运行")
+                continue
+            info = {}
+            try:
+                with open(hb_path, 'r', encoding='utf-8') as f:
+                    for line in f.readlines()[1:]:
+                        if '=' in line:
+                            k, v = line.strip().split('=', 1)
+                            info[k] = v
+            except Exception:
+                pass
+            parts = []
+            for key, name in (
+                ('mqtt_latency_ms', 'MQTT'),
+                ('signal_latency_ms', '信号'),
+                ('server_latency_ms', '服务器'),
+                ('mt5_latency_ms', 'MT5'),
+            ):
+                val = info.get(key)
+                if val:
+                    try:
+                        parts.append(f"{name} {float(val):.1f}ms")
+                    except ValueError:
+                        pass
+            summaries.append(f"{label}: " + (" / ".join(parts) if parts else "等待数据"))
+        return "网络延迟: " + ("    ".join(summaries) if summaries else "-")
+
     def detect_mt5(self):
         """检测 MT5 终端"""
         self.mt5_listbox.delete(0, tk.END)
@@ -145,6 +186,8 @@ class DashboardTab:
     def refresh_status(self):
         """刷新状态"""
         self.detect_mt5()
+        if hasattr(self, 'latency_label'):
+            self.latency_label.config(text=self._latency_summary())
         
         # 更新 Master 状态（根据 process_manager 的标记）
         if hasattr(self, 'master_status_label'):
