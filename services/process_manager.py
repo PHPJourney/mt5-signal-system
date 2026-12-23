@@ -28,7 +28,7 @@ class ProcessManager:
     def _find_service_processes(self, name: str):
         """查找当前安装目录下运行中的服务进程（兼容 Wine 多进程）"""
         exe_token = f"{name.lower()}.exe"
-        base = str(self.base_dir).lower().rstrip('/')
+        base = str(self.base_dir).lower().replace('\\', '/').rstrip('/')
         found = []
         own_pid = os.getpid()
         for proc in psutil.process_iter(['pid', 'cmdline']):
@@ -58,6 +58,22 @@ class ProcessManager:
                 proc.kill()
             except (psutil.NoSuchProcess, psutil.AccessDenied):
                 pass
+        if alive:
+            psutil.wait_procs(alive, timeout=2)
+        # Wine 下 Windows 进程可能被重新挂到 wineserver/init，再补杀一轮
+        for proc in self._find_service_processes(name):
+            try:
+                proc.kill()
+            except (psutil.NoSuchProcess, psutil.AccessDenied):
+                pass
+
+    def _clear_heartbeat(self, label: str):
+        try:
+            hb = self.base_dir / 'logs' / f'{label}.heartbeat'
+            if hb.exists():
+                hb.unlink()
+        except Exception:
+            pass
 
     @staticmethod
     def _drain_pty(master_fd, log_path):
@@ -190,6 +206,7 @@ class ProcessManager:
                     return {'success': False, 'error': '未找到 MT5_Master.exe（macOS 通过 Wine 运行 Windows 版服务，请确认安装目录中包含该文件）'}
                 return {'success': False, 'error': '找不到 Master 可执行文件 (尝试过: MT5_Master.exe, MT5_Master_Panel.exe)'}
             
+            self._clear_heartbeat('master')
             self.master_process = self._launch_service(
                 master_exe, Path(config_path), 'master'
             )
@@ -202,20 +219,19 @@ class ProcessManager:
             return {'success': False, 'error': str(e)}
     
     def stop_master(self):
-        """停止 Master 服务"""
-        if not self.master_running:
-            return {'success': False, 'error': 'Master 未在运行'}
-        
+        """停止 Master 服务（幂等：兼容外部启动/状态不同步的进程）"""
         try:
             if self.master_process and self.master_process.pid:
                 # 使用进程树终止（包括所有子进程）
                 self._kill_process_tree(self.master_process.pid)
             self._kill_service_processes("MT5_Master")
-            
+            self._clear_heartbeat('master')
             self.master_running = False
             self.master_process = None
+            remaining = self._find_service_processes("MT5_Master")
+            if remaining:
+                return {'success': False, 'error': f'Master 仍在运行: {[p.pid for p in remaining]}'}
             return {'success': True}
-            
         except Exception as e:
             return {'success': False, 'error': str(e)}
     
@@ -232,6 +248,7 @@ class ProcessManager:
                     return {'success': False, 'error': '未找到 MT5_Slave.exe（macOS 通过 Wine 运行 Windows 版服务，请确认安装目录中包含该文件）'}
                 return {'success': False, 'error': '找不到 Slave 可执行文件 (尝试过: MT5_Slave.exe, MT5_Slave_Panel.exe)'}
             
+            self._clear_heartbeat('slave')
             self.slave_process = self._launch_service(
                 slave_exe, Path(config_path), 'slave'
             )
@@ -244,104 +261,52 @@ class ProcessManager:
             return {'success': False, 'error': str(e)}
     
     def stop_slave(self):
-        """停止 Slave 服务"""
-        if not self.slave_running:
-            return {'success': False, 'error': 'Slave 未在运行'}
-        
+        """停止 Slave 服务（幂等：兼容外部启动/状态不同步的进程）"""
         try:
             if self.slave_process and self.slave_process.pid:
                 # 使用进程树终止（包括所有子进程）
                 self._kill_process_tree(self.slave_process.pid)
             self._kill_service_processes("MT5_Slave")
-            
+            self._clear_heartbeat('slave')
             self.slave_running = False
             self.slave_process = None
+            remaining = self._find_service_processes("MT5_Slave")
+            if remaining:
+                return {'success': False, 'error': f'Slave 仍在运行: {[p.pid for p in remaining]}'}
             return {'success': True}
-            
         except Exception as e:
             return {'success': False, 'error': str(e)}
     
     def check_all_processes(self):
         """
-        检查所有进程的真实状态
-        优先使用心跳文件检测，其次使用 poll() 检测
+        检查所有进程的真实状态。
+        以真实进程为准；心跳文件只在找不到进程时作为兜底（且不会被过期心跳反向覆盖）。
         """
         import time
-        
-        # 检查 Master 进程
-        master_alive = False
-        service_procs = self._find_service_processes("MT5_Master")
-        if service_procs:
-            master_alive = True
-            self.master_running = True
-        elif self.master_process:
-            # 方法1: 检查进程是否存活
-            if self._check_process_alive(self.master_process):
-                master_alive = True
-            else:
-                self.master_running = False
-                self.master_process = None
-        
-        # 方法2: 检查心跳文件（更可靠）
-        master_heartbeat = self.base_dir / 'logs' / 'master.heartbeat'
-        if master_heartbeat.exists():
-            try:
-                with open(master_heartbeat, 'r', encoding='utf-8') as f:
-                    lines = f.readlines()
-                    if lines:
-                        last_heartbeat_time = float(lines[0].strip())
-                        current_time = time.time()
-                        # 如果心跳文件在 60 秒内更新过，认为进程存活
-                        if current_time - last_heartbeat_time < 60:
-                            master_alive = True
-                            self.master_running = True
-                        else:
-                            # 心跳超时，进程可能卡死
-                            self.master_running = False
-                            self.master_process = None
-            except Exception:
-                pass
-        
-        if not master_alive:
-            self.master_running = False
-        
-        # 检查 Slave 进程
-        slave_alive = False
-        service_procs = self._find_service_processes("MT5_Slave")
-        if service_procs:
-            slave_alive = True
-            self.slave_running = True
-        elif self.slave_process:
-            # 方法1: 检查进程是否存活
-            if self._check_process_alive(self.slave_process):
-                slave_alive = True
-            else:
-                self.slave_running = False
-                self.slave_process = None
-        
-        # 方法2: 检查心跳文件（更可靠）
-        slave_heartbeat = self.base_dir / 'logs' / 'slave.heartbeat'
-        if slave_heartbeat.exists():
-            try:
-                with open(slave_heartbeat, 'r', encoding='utf-8') as f:
-                    lines = f.readlines()
-                    if lines:
-                        last_heartbeat_time = float(lines[0].strip())
-                        current_time = time.time()
-                        # 如果心跳文件在 60 秒内更新过，认为进程存活
-                        if current_time - last_heartbeat_time < 60:
-                            slave_alive = True
-                            self.slave_running = True
-                        else:
-                            # 心跳超时，进程可能卡死
-                            self.slave_running = False
-                            self.slave_process = None
-            except Exception:
-                pass
-        
-        if not slave_alive:
-            self.slave_running = False
-    
+
+        for name, label, running_attr, process_attr in (
+            ('MT5_Master', 'master', 'master_running', 'master_process'),
+            ('MT5_Slave', 'slave', 'slave_running', 'slave_process'),
+        ):
+            service_procs = self._find_service_processes(name)
+            proc = getattr(self, process_attr)
+            proc_alive = proc is not None and self._check_process_alive(proc)
+            alive = bool(service_procs) or proc_alive
+
+            if not alive:
+                heartbeat = self.base_dir / 'logs' / f'{label}.heartbeat'
+                if heartbeat.exists():
+                    try:
+                        lines = heartbeat.read_text(encoding='utf-8').splitlines()
+                        if lines and time.time() - float(lines[0].strip()) < 45:
+                            alive = True
+                    except Exception:
+                        pass
+
+            setattr(self, running_attr, alive)
+            if not alive and proc is not None and not proc_alive:
+                setattr(self, process_attr, None)
+
     def _find_executable(self, name):
         """查找可执行文件"""
         possible_names = [

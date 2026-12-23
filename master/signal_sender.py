@@ -710,23 +710,23 @@ class MasterSignalSender:
             deals = mt5.history_deals_get(time_from, time_to)
             if deals:
                 for deal in deals:
-                    if deal.deal not in last_deals:
-                        last_deals.add(deal.deal)
+                    if deal.ticket not in last_deals:
+                        last_deals.add(deal.ticket)
                         
                         # 判断成交类型
                         if deal.entry == mt5.DEAL_ENTRY_IN:
                             # 开仓成交
-                            self.logger.info(f"💰 Deal IN: {deal.symbol} deal={deal.deal} volume={deal.volume}")
+                            self.logger.info(f"💰 Deal IN: {deal.symbol} deal={deal.ticket} volume={deal.volume}")
                             print(f"💰 成交开仓: {deal.symbol} vol={deal.volume} price={deal.price}")
                         
                         elif deal.entry == mt5.DEAL_ENTRY_OUT:
                             # 平仓成交
-                            self.logger.info(f"💸 Deal OUT: {deal.symbol} deal={deal.deal} profit={deal.profit}")
+                            self.logger.info(f"💸 Deal OUT: {deal.symbol} deal={deal.ticket} profit={deal.profit}")
                             print(f"💸 成交平仓: {deal.symbol} profit=${deal.profit:.2f}")
                         
                         elif deal.entry == mt5.DEAL_ENTRY_INOUT:
                             # 反向开仓（先平后开）
-                            self.logger.info(f"🔄 Deal INOUT: {deal.symbol} deal={deal.deal}")
+                            self.logger.info(f"🔄 Deal INOUT: {deal.symbol} deal={deal.ticket}")
                             print(f"🔄 反向开仓: {deal.symbol}")
             
             # 限制集合大小，避免内存泄漏
