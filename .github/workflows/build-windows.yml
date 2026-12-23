@@ -599,7 +599,7 @@ jobs:
       - name: Update NSIS script with version
         run: |
           $version = "${{ steps.version.outputs.version }}"
-          $content = Get-Content build/installer.nsi -Raw
+          $content = Get-Content build/installer.nsi -Raw -Encoding UTF8
           
           # Update OutFile path with version
           $content = $content -replace 'OutFile "\.\.\\dist\\TradeMind_MT5_Installer\.exe"', "OutFile `"..\dist\TradeMind_MT5_Installer_v$version.exe`""
@@ -607,7 +607,9 @@ jobs:
           # Update Name with version
           $content = $content -replace 'Name "TradeMind MT5"', "Name `"TradeMind MT5 v$version`""
           
-          Set-Content -Path build/installer.nsi -Value $content
+          # 保留 UTF-8 BOM，避免 Set-Content 按 ANSI 改写导致中文文件名（版权说明等）乱码
+          $utf8BOM = New-Object System.Text.UTF8Encoding $true
+          [System.IO.File]::WriteAllText("$PWD/build/installer.nsi", $content, $utf8BOM)
           
           Write-Host "Updated installer.nsi:"
           Write-Host ($content | Select-String "OutFile|Name" | Select-Object -First 4)
