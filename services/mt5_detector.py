@@ -4,6 +4,14 @@ import psutil
 import re
 import os
 from pathlib import Path
+from common.mt5_runtime import (
+    IS_MACOS,
+    find_wine_terminal_path,
+    find_wine_terminal_processes,
+    get_mt5_module,
+    parse_terminal_cmdline,
+    parse_terminal_config,
+)
 
 
 class MT5Detector:
@@ -12,6 +20,9 @@ class MT5Detector:
     @staticmethod
     def detect_terminals():
         """检测系统中运行的所有 MT5 终端"""
+        if IS_MACOS:
+            return MT5Detector._detect_wine_terminals()
+
         terminals = []
         
         try:
@@ -102,10 +113,46 @@ class MT5Detector:
             return None
     
     @staticmethod
+    def _detect_wine_terminals():
+        """检测通过 Wine 运行的 MT5 终端（macOS）"""
+        terminals = []
+        seen_processes = set()
+
+        for process in find_wine_terminal_processes():
+            pid = process.get('pid')
+            if pid in seen_processes:
+                continue
+            seen_processes.add(pid)
+
+            cmdline = process.get('cmdline', '')
+            terminal_path = find_wine_terminal_path(cmdline)
+            config_info = parse_terminal_config(terminal_path)
+            cmdline_info = parse_terminal_cmdline(cmdline)
+
+            login = config_info.get('login') or cmdline_info.get('login') or '未知'
+            server = config_info.get('server') or cmdline_info.get('server') or '未知'
+            broker = config_info.get('broker') or (server if server != '未知' else 'MetaTrader 5')
+
+            path = str(terminal_path) if terminal_path else (process.get('exe') or '')
+            terminals.append({
+                'pid': pid,
+                'path': path,
+                'broker': broker,
+                'login': login,
+                'server': server,
+                'name': f"{broker} - 账号: {login}",
+                'runtime': 'wine',
+            })
+
+        return terminals
+
+    @staticmethod
     def _try_connect_mt5_api(terminal_path):
         """尝试通过 MT5 Python API 连接终端获取信息"""
         try:
-            import MetaTrader5 as mt5
+            mt5 = get_mt5_module()
+            if mt5 is None:
+                return None
             
             # 初始化 MT5（不登录，只连接终端）
             if not mt5.initialize(path=terminal_path, login=0, password="", server=""):

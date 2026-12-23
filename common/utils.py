@@ -6,11 +6,15 @@ from pathlib import Path
 
 
 def get_base_dir():
-    """获取基础目录（兼容 PyInstaller）"""
+    """获取基础目录（兼容 PyInstaller / macOS .app）"""
     if getattr(sys, 'frozen', False):
-        return Path(sys.executable).parent
-    else:
-        return Path(__file__).parent.parent
+        exe_path = Path(sys.executable).resolve()
+        if (sys.platform == 'darwin' and exe_path.parent.name == 'MacOS'
+                and exe_path.parents[1].name == 'Contents'
+                and exe_path.parents[2].suffix == '.app'):
+            return exe_path.parents[3]
+        return exe_path.parent
+    return Path(__file__).parent.parent
 
 def get_machine_code() -> str:
     """

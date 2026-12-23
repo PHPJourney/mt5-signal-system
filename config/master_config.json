@@ -1,29 +1,36 @@
 {
   "_comment": "Master 配置",
-  
-  "strategy_id": "STRATEGY_001",  
-  
+  "strategy_id": "STRATEGY_001",
   "mqtt": {
-    "broker": "154.36.184.20",
+    "broker": "154.36.158.168",
     "port": 1883,
     "topic_prefix": "trademind/signals",
     "qos": 1,
     "keepalive": 60
   },
-  
   "account_reporter": {
-    "proxy_url": "http://154.36.184.20:5000",
+    "proxy_url": "http://154.36.158.168:5000",
     "interval": 60
   },
-  
   "common": {
     "magic_number": 123456,
     "slippage_points": 30,
     "comment_prefix": "TM_"
   },
-  
   "logging": {
     "file": "logs/master.log",
     "level": "INFO"
+  },
+  "mt5_terminal_path": "",
+  "monitor": {
+    "include_orders": true,
+    "include_positions": true,
+    "include_history": true,
+    "poll_interval_ms": 100,
+    "idle_poll_interval_ms": 500,
+    "history_interval_ms": 1000,
+    "account_interval_ms": 5000,
+    "state_interval_ms": 5000,
+    "send_existing_on_start": false
   }
 }

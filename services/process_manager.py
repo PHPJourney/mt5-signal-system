@@ -1,10 +1,17 @@
 # services/process_manager.py
 """进程管理服务"""
+import os
 import subprocess
 import sys
+import threading
 import time
 import psutil
 from pathlib import Path
+from common.mt5_runtime import (
+    build_wine_env,
+    find_wine_binary,
+    to_wine_path,
+)
 
 
 class ProcessManager:
@@ -16,6 +23,60 @@ class ProcessManager:
         self.slave_process = None
         self.master_running = False
         self.slave_running = False
+        self._service_pty_fds = {}
+
+    def _find_service_processes(self, name: str):
+        """查找当前安装目录下运行中的服务进程（兼容 Wine 多进程）"""
+        exe_token = f"{name.lower()}.exe"
+        base = str(self.base_dir).lower().rstrip('/')
+        found = []
+        own_pid = os.getpid()
+        for proc in psutil.process_iter(['pid', 'cmdline']):
+            try:
+                if proc.pid == own_pid:
+                    continue
+                args = proc.info.get('cmdline') or []
+                for arg in args[:2]:
+                    normalized = str(arg).lower().replace('\\', '/')
+                    if normalized.endswith('/' + exe_token) and base in normalized:
+                        found.append(proc)
+                        break
+            except (psutil.NoSuchProcess, psutil.AccessDenied):
+                continue
+        return found
+
+    def _kill_service_processes(self, name: str):
+        procs = self._find_service_processes(name)
+        for proc in procs:
+            try:
+                proc.terminate()
+            except (psutil.NoSuchProcess, psutil.AccessDenied):
+                pass
+        gone, alive = psutil.wait_procs(procs, timeout=3)
+        for proc in alive:
+            try:
+                proc.kill()
+            except (psutil.NoSuchProcess, psutil.AccessDenied):
+                pass
+
+    @staticmethod
+    def _drain_pty(master_fd, log_path):
+        try:
+            with open(log_path, 'ab') as log_file:
+                while True:
+                    try:
+                        data = os.read(master_fd, 4096)
+                    except OSError:
+                        break
+                    if not data:
+                        break
+                    log_file.write(data)
+                    log_file.flush()
+        finally:
+            try:
+                os.close(master_fd)
+            except OSError:
+                pass
     
     def _check_process_alive(self, process):
         """
@@ -77,21 +138,60 @@ class ProcessManager:
         except (psutil.NoSuchProcess, psutil.AccessDenied):
             pass
     
+    def _launch_service(self, exe_path: Path, config_path: Path, name: str):
+        if sys.platform == 'darwin' and exe_path.suffix.lower() == '.exe':
+            wine_binary = find_wine_binary()
+            if not wine_binary:
+                raise RuntimeError('未找到 Wine；请安装 MetaTrader 5.app 或 wine 命令')
+            log_path = self.base_dir / 'logs' / f'{name}_service.out'
+            log_path.parent.mkdir(parents=True, exist_ok=True)
+            command = [
+                str(wine_binary),
+                str(exe_path),
+                '--config',
+                to_wine_path(config_path),
+            ]
+            # Wine 下需要一个控制台（PTY），否则 Windows Python 的 GBK stdout 无法输出 emoji
+            import pty
+            master_fd, slave_fd = pty.openpty()
+            proc = subprocess.Popen(
+                command,
+                cwd=str(self.base_dir),
+                env=build_wine_env(),
+                stdin=slave_fd,
+                stdout=slave_fd,
+                stderr=slave_fd,
+                close_fds=True,
+            )
+            os.close(slave_fd)
+            self._service_pty_fds[name] = master_fd
+            threading.Thread(
+                target=self._drain_pty,
+                args=(master_fd, log_path),
+                daemon=True,
+            ).start()
+            return proc
+
+        return subprocess.Popen(
+            [str(exe_path), '--config', str(config_path)],
+            creationflags=subprocess.CREATE_NEW_CONSOLE if sys.platform == 'win32' else 0
+        )
+
     def start_master(self, config_path):
         """启动 Master 服务"""
-        if self.master_running and self._check_process_alive(self.master_process):
+        if (self.master_running and self._check_process_alive(self.master_process)) or self._find_service_processes("MT5_Master"):
             return {'success': False, 'error': 'Master 已在运行'}
         
         try:
             # 查找 Master exe
             master_exe = self._find_executable("MT5_Master")
             if not master_exe:
-                return {'success': False, 'error': f'找不到 Master 可执行文件 (尝试过: MT5_Master_Panel.exe, MT5_Master.exe)'}
+                if sys.platform == 'darwin':
+                    return {'success': False, 'error': '未找到 MT5_Master.exe（macOS 通过 Wine 运行 Windows 版服务，请确认安装目录中包含该文件）'}
+                return {'success': False, 'error': '找不到 Master 可执行文件 (尝试过: MT5_Master.exe, MT5_Master_Panel.exe)'}
             
-            # 启动进程（不捕获输出，让它在独立终端显示）
-            self.master_process = subprocess.Popen(
-                [str(master_exe), '--config', str(config_path)],
-                creationflags=subprocess.CREATE_NEW_CONSOLE if sys.platform == 'win32' else 0
+            self.master_process = self._launch_service(
+                master_exe, Path(config_path), 'master'
             )
             
             self.master_running = True
@@ -110,6 +210,7 @@ class ProcessManager:
             if self.master_process and self.master_process.pid:
                 # 使用进程树终止（包括所有子进程）
                 self._kill_process_tree(self.master_process.pid)
+            self._kill_service_processes("MT5_Master")
             
             self.master_running = False
             self.master_process = None
@@ -120,19 +221,19 @@ class ProcessManager:
     
     def start_slave(self, config_path):
         """启动 Slave 服务"""
-        if self.slave_running and self._check_process_alive(self.slave_process):
+        if (self.slave_running and self._check_process_alive(self.slave_process)) or self._find_service_processes("MT5_Slave"):
             return {'success': False, 'error': 'Slave 已在运行'}
         
         try:
             # 查找 Slave exe
             slave_exe = self._find_executable("MT5_Slave")
             if not slave_exe:
-                return {'success': False, 'error': f'找不到 Slave 可执行文件 (尝试过: MT5_Slave_Panel.exe, MT5_Slave.exe)'}
+                if sys.platform == 'darwin':
+                    return {'success': False, 'error': '未找到 MT5_Slave.exe（macOS 通过 Wine 运行 Windows 版服务，请确认安装目录中包含该文件）'}
+                return {'success': False, 'error': '找不到 Slave 可执行文件 (尝试过: MT5_Slave.exe, MT5_Slave_Panel.exe)'}
             
-            # 启动进程（不捕获输出，让它在独立终端显示）
-            self.slave_process = subprocess.Popen(
-                [str(slave_exe), '--config', str(config_path)],
-                creationflags=subprocess.CREATE_NEW_CONSOLE if sys.platform == 'win32' else 0
+            self.slave_process = self._launch_service(
+                slave_exe, Path(config_path), 'slave'
             )
             
             self.slave_running = True
@@ -151,6 +252,7 @@ class ProcessManager:
             if self.slave_process and self.slave_process.pid:
                 # 使用进程树终止（包括所有子进程）
                 self._kill_process_tree(self.slave_process.pid)
+            self._kill_service_processes("MT5_Slave")
             
             self.slave_running = False
             self.slave_process = None
@@ -168,7 +270,11 @@ class ProcessManager:
         
         # 检查 Master 进程
         master_alive = False
-        if self.master_process:
+        service_procs = self._find_service_processes("MT5_Master")
+        if service_procs:
+            master_alive = True
+            self.master_running = True
+        elif self.master_process:
             # 方法1: 检查进程是否存活
             if self._check_process_alive(self.master_process):
                 master_alive = True
@@ -201,7 +307,11 @@ class ProcessManager:
         
         # 检查 Slave 进程
         slave_alive = False
-        if self.slave_process:
+        service_procs = self._find_service_processes("MT5_Slave")
+        if service_procs:
+            slave_alive = True
+            self.slave_running = True
+        elif self.slave_process:
             # 方法1: 检查进程是否存活
             if self._check_process_alive(self.slave_process):
                 slave_alive = True
@@ -235,9 +345,11 @@ class ProcessManager:
     def _find_executable(self, name):
         """查找可执行文件"""
         possible_names = [
-            f"{name}_Panel.exe",     # GitHub Actions 打包的实际名称
-            f"{name}.exe",
+            f"{name}_Panel.exe",     # 旧版 Windows 打包名称
+            f"{name}.exe",           # GitHub Actions 打包名称
             name,
+            f"{name}.app/Contents/MacOS/{name}",
+            f"{name}_Panel.app/Contents/MacOS/{name}_Panel",
         ]
         
         for exe_name in possible_names:

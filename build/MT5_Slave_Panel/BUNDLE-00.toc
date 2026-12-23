@@ -1,3 +1,0 @@
-([('MT5_Slave_Panel',
-   '/Users/mac/Downloads/cndnsidc/mt5_signal_system/dist/MT5_Slave_Panel',
-   'EXECUTABLE')],)

@@ -3,6 +3,7 @@ TradeMind MT5 - 智能交易策略管理平台
 最终整合版本
 """
 
+import argparse
 import tkinter as tk
 from tkinter import ttk, messagebox
 import sys
@@ -19,6 +20,7 @@ if str(project_root) not in sys.path:
 
 # 导入国际化模块
 from common.i18n import init_i18n, _
+from common.utils import get_base_dir
 
 # 导入服务层
 from services.mt5_detector import MT5Detector
@@ -31,21 +33,25 @@ from ui.master_config import MasterConfigTab
 from ui.slave_config import SlaveConfigTab
 from ui.monitoring import MonitoringTab
 from ui.logs import LogsTab
+from ui.license import LicenseTab
+from ui.live_data import LiveDataTab
 
 
 class MT5ManagerApp:
     """TradeMind MT5 智能交易策略管理系统主应用"""
 
-    def __init__(self, root):
+    def __init__(self, root, mode='unified'):
         # 初始化国际化
-        if getattr(sys, 'frozen', False):
-            base_dir = Path(sys.executable).parent
-        else:
-            base_dir = Path(__file__).parent
+        base_dir = get_base_dir()
         init_i18n(base_dir)
-        
+
+        self.mode = mode
         self.root = root
-        self.root.title(_("APP_TITLE"))
+        title_keys = {
+            'master': 'APP_TITLE_MASTER',
+            'slave': 'APP_TITLE_SLAVE',
+        }
+        self.root.title(_(title_keys.get(mode, 'APP_TITLE')))
         self.root.geometry("1200x800")
         self.root.minsize(1000, 700)
         
@@ -95,13 +101,22 @@ class MT5ManagerApp:
         menubar = tk.Menu(self.root)
         self.root.config(menu=menubar)
 
+        # macOS 应用菜单（系统标准位置）
+        if sys.platform == 'darwin':
+            app_menu = tk.Menu(menubar, name='apple')
+            menubar.add_cascade(menu=app_menu)
+            app_menu.add_command(label=_("ABOUT_TITLE"), command=self.show_about)
+            app_menu.add_separator()
+            app_menu.add_command(label=_("MENU_EXIT"), command=self.root.quit)
+
         # 文件菜单
         file_menu = tk.Menu(menubar, tearoff=0)
         menubar.add_cascade(label=_("MENU_FILE"), menu=file_menu)
         file_menu.add_command(label=_("MENU_OPEN_CONFIG_FOLDER"), command=self.open_config_folder)
         file_menu.add_command(label=_("MENU_OPEN_LOGS_FOLDER"), command=self.open_logs_folder)
-        file_menu.add_separator()
-        file_menu.add_command(label=_("MENU_EXIT"), command=self.root.quit)
+        if sys.platform != 'darwin':
+            file_menu.add_separator()
+            file_menu.add_command(label=_("MENU_EXIT"), command=self.root.quit)
 
         # 工具菜单（移除 Python 安装选项，exe 已包含运行时）
         tools_menu = tk.Menu(menubar, tearoff=0)
@@ -118,10 +133,13 @@ class MT5ManagerApp:
         self.notebook = ttk.Notebook(self.root)
         self.notebook.pack(fill=tk.BOTH, expand=True, padx=10, pady=10)
 
-        # 始终显示所有选项卡
         self.dashboard_tab = DashboardTab(self.notebook, self)
-        MasterConfigTab(self.notebook, self)
-        SlaveConfigTab(self.notebook, self)
+        if self.mode in ('unified', 'master'):
+            MasterConfigTab(self.notebook, self)
+            self.license_tab = LicenseTab(self.notebook, self)
+        if self.mode in ('unified', 'slave'):
+            SlaveConfigTab(self.notebook, self)
+        self.live_data_tab = LiveDataTab(self.notebook, self)
         self.monitoring_tab = MonitoringTab(self.notebook, self)
         LogsTab(self.notebook, self)
         
@@ -140,6 +158,9 @@ class MT5ManagerApp:
             
             if hasattr(self, 'monitoring_tab'):
                 self.monitoring_tab.refresh_status()
+
+            if hasattr(self, 'live_data_tab'):
+                self.live_data_tab.refresh_status()
                 
         except Exception as e:
             pass
@@ -187,16 +208,30 @@ class MT5ManagerApp:
 
     def show_about(self):
         """显示关于对话框"""
+        title_keys = {
+            'master': 'APP_TITLE_MASTER',
+            'slave': 'APP_TITLE_SLAVE',
+        }
+        app_title = _(title_keys.get(self.mode, 'APP_TITLE'))
         messagebox.showinfo(
             _("ABOUT_TITLE"),
-            _("ABOUT_TEXT")
+            f"{app_title}\n\n{_('ABOUT_TEXT')}"
         )
 
 
 def main():
     """入口函数"""
+    parser = argparse.ArgumentParser(description='TradeMind MT5 Manager')
+    parser.add_argument(
+        '--mode',
+        choices=['unified', 'master', 'slave'],
+        default='unified',
+        help='Client mode: unified (default), master (signal manager), slave (copy trading)'
+    )
+    args, _ = parser.parse_known_args()
+
     root = tk.Tk()
-    app = MT5ManagerApp(root)
+    app = MT5ManagerApp(root, mode=args.mode)
     root.mainloop()
 
 

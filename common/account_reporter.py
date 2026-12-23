@@ -10,9 +10,16 @@
 import threading
 import time
 from typing import Optional, Callable
-import requests
-import MetaTrader5 as mt5
+
+try:
+    import requests
+except ImportError:
+    requests = None
+
+from common.mt5_runtime import get_mt5_module
 from common.utils import setup_logger
+
+mt5 = get_mt5_module()
 
 
 class AccountReporter:
@@ -101,6 +108,13 @@ class AccountReporter:
             bool: 是否继续运行（False 表示账户被禁用）
         """
         try:
+            if requests is None:
+                self.logger.debug("requests not installed, skip report")
+                return True
+            if mt5 is None:
+                self.logger.debug("MetaTrader5 module not available, skip report")
+                return True
+
             # 确保 MT5 连接
             if not mt5.initialize():
                 self.logger.debug("MT5 not available, skip report")

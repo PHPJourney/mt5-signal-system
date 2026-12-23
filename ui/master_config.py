@@ -2,6 +2,7 @@
 import tkinter as tk
 from tkinter import ttk, messagebox, filedialog
 from common.i18n import _
+from common.tk_scroll import bind_canvas_mousewheel
 
 
 class MasterConfigTab:
@@ -35,6 +36,9 @@ class MasterConfigTab:
         self.mqtt_user_var = tk.StringVar()
         self.mqtt_pass_var = tk.StringVar()
         self.client_id_var = tk.StringVar()
+        self.topic_prefix_var = tk.StringVar(value="trademind/signals")
+        self.qos_var = tk.IntVar(value=1)
+        self.keepalive_var = tk.IntVar(value=60)
         
         # 账户上报
         self.reporter_proxy_var = tk.StringVar()
@@ -44,6 +48,21 @@ class MasterConfigTab:
         self.magic_number_var = tk.IntVar()
         self.slippage_points_var = tk.IntVar()
         self.comment_prefix_var = tk.StringVar()
+
+        # 监控配置（订单 / 持仓 / 历史）
+        self.include_orders_var = tk.BooleanVar(value=True)
+        self.include_positions_var = tk.BooleanVar(value=True)
+        self.include_history_var = tk.BooleanVar(value=True)
+        self.send_existing_on_start_var = tk.BooleanVar(value=False)
+        self.poll_interval_var = tk.IntVar(value=100)
+        self.idle_poll_interval_var = tk.IntVar(value=500)
+        self.history_interval_var = tk.IntVar(value=1000)
+        self.account_interval_var = tk.IntVar(value=5000)
+        self.state_interval_var = tk.IntVar(value=5000)
+
+        # 日志配置
+        self.log_level_var = tk.StringVar(value="INFO")
+        self.log_file_var = tk.StringVar(value="logs/master.log")
     
     def load_config_to_ui(self):
         """从配置文件加载到 UI"""
@@ -55,7 +74,10 @@ class MasterConfigTab:
         self.strategy_id_var.set(self.config.get('strategy_id', 'STRATEGY_001'))
         
         # MT5 终端
-        self.mt5_path_var.set(self.config.get('mt5', {}).get('terminal_path', ''))
+        self.mt5_path_var.set(
+            self.config.get('mt5_terminal_path')
+            or self.config.get('mt5', {}).get('terminal_path', '')
+        )
         
         # MQTT
         mqtt_config = self.config.get('mqtt', {})
@@ -64,6 +86,9 @@ class MasterConfigTab:
         self.mqtt_user_var.set(mqtt_config.get('username', ''))
         self.mqtt_pass_var.set(mqtt_config.get('password', ''))
         self.client_id_var.set(mqtt_config.get('client_id', 'master_001'))
+        self.topic_prefix_var.set(mqtt_config.get('topic_prefix', 'trademind/signals'))
+        self.qos_var.set(mqtt_config.get('qos', 1))
+        self.keepalive_var.set(mqtt_config.get('keepalive', 60))
         
         # 账户上报
         reporter_config = self.config.get('account_reporter', {})
@@ -75,6 +100,23 @@ class MasterConfigTab:
         self.magic_number_var.set(common_config.get('magic_number', 123456))
         self.slippage_points_var.set(common_config.get('slippage_points', 30))
         self.comment_prefix_var.set(common_config.get('comment_prefix', 'TM_'))
+
+        # 监控配置
+        monitor_config = self.config.get('monitor', {})
+        self.include_orders_var.set(monitor_config.get('include_orders', True))
+        self.include_positions_var.set(monitor_config.get('include_positions', True))
+        self.include_history_var.set(monitor_config.get('include_history', True))
+        self.send_existing_on_start_var.set(monitor_config.get('send_existing_on_start', False))
+        self.poll_interval_var.set(monitor_config.get('poll_interval_ms', 100))
+        self.idle_poll_interval_var.set(monitor_config.get('idle_poll_interval_ms', 500))
+        self.history_interval_var.set(monitor_config.get('history_interval_ms', 1000))
+        self.account_interval_var.set(monitor_config.get('account_interval_ms', 5000))
+        self.state_interval_var.set(monitor_config.get('state_interval_ms', 5000))
+
+        # 日志配置
+        logging_config = self.config.get('logging', {})
+        self.log_level_var.set(logging_config.get('level', 'INFO'))
+        self.log_file_var.set(logging_config.get('file', 'logs/master.log'))
         
         print("✓ Master 配置已加载到 UI")
     
@@ -95,6 +137,7 @@ class MasterConfigTab:
 
         canvas.pack(side="left", fill="both", expand=True)
         scrollbar.pack(side="right", fill="y")
+        bind_canvas_mousewheel(canvas)
 
         # MT5 终端选择
         self._create_mt5_terminal_section(scrollable_frame)
@@ -110,9 +153,15 @@ class MasterConfigTab:
         
         # 账户上报
         self._create_reporter_section(scrollable_frame)
+
+        # 监控配置（挂单 / 持仓 / 历史成交）
+        self._create_monitor_section(scrollable_frame)
         
         # 通用配置
         self._create_common_section(scrollable_frame)
+
+        # 日志配置
+        self._create_logging_section(scrollable_frame)
         
         # 按钮区域
         btn_frame = ttk.Frame(scrollable_frame)
@@ -312,6 +361,56 @@ class MasterConfigTab:
 
         ttk.Label(mqtt_frame, text=_("CONFIG_CLIENT_ID")).grid(row=row, column=0, sticky=tk.W, pady=2)
         ttk.Entry(mqtt_frame, textvariable=self.client_id_var, width=40).grid(row=row, column=1, padx=5)
+        row += 1
+
+        ttk.Label(mqtt_frame, text=_("CONFIG_TOPIC_PREFIX")).grid(row=row, column=0, sticky=tk.W, pady=2)
+        ttk.Entry(mqtt_frame, textvariable=self.topic_prefix_var, width=40).grid(row=row, column=1, padx=5)
+        row += 1
+
+        ttk.Label(mqtt_frame, text="QoS").grid(row=row, column=0, sticky=tk.W, pady=2)
+        ttk.Spinbox(mqtt_frame, from_=0, to=2, textvariable=self.qos_var, width=38).grid(row=row, column=1, padx=5)
+        row += 1
+
+        ttk.Label(mqtt_frame, text="Keepalive(秒)").grid(row=row, column=0, sticky=tk.W, pady=2)
+        ttk.Spinbox(mqtt_frame, from_=10, to=600, increment=10, textvariable=self.keepalive_var, width=38).grid(row=row, column=1, padx=5)
+
+    def _create_monitor_section(self, parent):
+        """创建监控配置区域（挂单 / 持仓 / 历史成交）"""
+        monitor_frame = ttk.LabelFrame(parent, text="监控配置 (挂单 / 持仓 / 历史成交)", padding=10)
+        monitor_frame.pack(fill=tk.X, padx=10, pady=5)
+
+        row = 0
+        ttk.Checkbutton(monitor_frame, text="监控挂单 (Pending Orders)", variable=self.include_orders_var).grid(row=row, column=0, sticky=tk.W, pady=2)
+        ttk.Checkbutton(monitor_frame, text="监控持仓 (Positions)", variable=self.include_positions_var).grid(row=row, column=1, sticky=tk.W, pady=2)
+        row += 1
+        ttk.Checkbutton(monitor_frame, text="监控历史成交 (History Deals)", variable=self.include_history_var).grid(row=row, column=0, sticky=tk.W, pady=2)
+        ttk.Checkbutton(monitor_frame, text="启动时推送已有持仓/挂单", variable=self.send_existing_on_start_var).grid(row=row, column=1, sticky=tk.W, pady=2)
+        row += 1
+
+        for label, var, lo, hi, step, hint in [
+            ("高频轮询间隔(毫秒)", self.poll_interval_var, 50, 5000, 50, "挂单/持仓"),
+            ("空闲轮询间隔(毫秒)", self.idle_poll_interval_var, 100, 10000, 100, "无交易活动时"),
+            ("历史成交间隔(毫秒)", self.history_interval_var, 200, 10000, 100, "历史成交"),
+            ("账户检查间隔(毫秒)", self.account_interval_var, 1000, 60000, 1000, "账户信息"),
+            ("状态快照间隔(毫秒)", self.state_interval_var, 1000, 60000, 1000, "UI 订单/持仓/历史数据"),
+        ]:
+            ttk.Label(monitor_frame, text=label).grid(row=row, column=0, sticky=tk.W, pady=2)
+            ttk.Spinbox(monitor_frame, from_=lo, to=hi, increment=step, textvariable=var, width=38).grid(row=row, column=1, padx=5)
+            ttk.Label(monitor_frame, text=f"({hint})", foreground="gray").grid(row=row, column=2, sticky=tk.W)
+            row += 1
+
+    def _create_logging_section(self, parent):
+        """创建日志配置区域"""
+        logging_frame = ttk.LabelFrame(parent, text="日志配置", padding=10)
+        logging_frame.pack(fill=tk.X, padx=10, pady=5)
+
+        row = 0
+        ttk.Label(logging_frame, text="日志级别").grid(row=row, column=0, sticky=tk.W, pady=2)
+        ttk.Combobox(logging_frame, textvariable=self.log_level_var,
+                     values=["DEBUG", "INFO", "WARNING", "ERROR"], width=36, state="readonly").grid(row=row, column=1, padx=5)
+        row += 1
+        ttk.Label(logging_frame, text="日志文件").grid(row=row, column=0, sticky=tk.W, pady=2)
+        ttk.Entry(logging_frame, textvariable=self.log_file_var, width=40).grid(row=row, column=1, padx=5)
     
     def refresh_terminals(self):
         """刷新 MT5 终端列表"""
@@ -375,18 +474,19 @@ class MasterConfigTab:
     
     def save_config(self):
         """保存配置"""
-        config = {
+        config = dict(self.config) if isinstance(self.config, dict) else {}
+        config.update({
             "strategy_id": self.strategy_id_var.get(),
-            
+            "mt5_terminal_path": self.mt5_path_var.get(),
             "mqtt": {
                 "broker": self.broker_var.get(),
                 "port": self.port_var.get(),
                 "username": self.mqtt_user_var.get(),
                 "password": self.mqtt_pass_var.get(),
                 "client_id": self.client_id_var.get(),
-                "topic_prefix": "trademind/signals",
-                "qos": 1,
-                "keepalive": 60
+                "topic_prefix": self.topic_prefix_var.get(),
+                "qos": self.qos_var.get(),
+                "keepalive": self.keepalive_var.get()
             },
             "mt5": {
                 "terminal_path": self.mt5_path_var.get(),
@@ -396,16 +496,27 @@ class MasterConfigTab:
                 "proxy_url": self.reporter_proxy_var.get(),
                 "interval": self.reporter_interval_var.get()
             },
+            "monitor": {
+                "include_orders": self.include_orders_var.get(),
+                "include_positions": self.include_positions_var.get(),
+                "include_history": self.include_history_var.get(),
+                "send_existing_on_start": self.send_existing_on_start_var.get(),
+                "poll_interval_ms": self.poll_interval_var.get(),
+                "idle_poll_interval_ms": self.idle_poll_interval_var.get(),
+                "history_interval_ms": self.history_interval_var.get(),
+                "account_interval_ms": self.account_interval_var.get(),
+                "state_interval_ms": self.state_interval_var.get()
+            },
             "common": {
                 "magic_number": self.magic_number_var.get(),
                 "slippage_points": self.slippage_points_var.get(),
                 "comment_prefix": self.comment_prefix_var.get()
             },
             "logging": {
-                "level": "INFO",
-                "file": "logs/master.log"
+                "level": self.log_level_var.get(),
+                "file": self.log_file_var.get()
             }
-        }
+        })
 
         if self.app.config_manager.save_config("master_config", config):
             # 更新 app 中的配置

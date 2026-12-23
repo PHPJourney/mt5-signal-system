@@ -1,3 +1,0 @@
-([('MT5_Unified_Manager',
-   '/Users/mac/Downloads/cndnsidc/mt5_signal_system/dist/MT5_Unified_Manager',
-   'EXECUTABLE')],)

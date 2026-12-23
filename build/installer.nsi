@@ -308,8 +308,29 @@ Section -Post
     
     DetailPrint "$(MSG_CREATING_SHORTCUTS)"
     CreateDirectory "$SMPROGRAMS\$(SHORTCUT_FOLDER_NAME)"
-    CreateShortCut "$SMPROGRAMS\$(SHORTCUT_FOLDER_NAME)\$(SHORTCUT_MANAGER).lnk" "$INSTDIR\MT5_Manager.exe"
-    CreateShortCut "$DESKTOP\$(SHORTCUT_MANAGER).lnk" "$INSTDIR\MT5_Manager.exe"
+
+    ${If} $EnableMaster == "true"
+      ${If} $EnableSlave == "true"
+        StrCpy $0 "--mode unified"
+      ${Else}
+        StrCpy $0 "--mode master"
+      ${EndIf}
+    ${Else}
+      StrCpy $0 "--mode slave"
+    ${EndIf}
+
+    CreateShortCut "$SMPROGRAMS\$(SHORTCUT_FOLDER_NAME)\$(SHORTCUT_MANAGER).lnk" "$INSTDIR\MT5_Manager.exe" "$0"
+    CreateShortCut "$DESKTOP\$(SHORTCUT_MANAGER).lnk" "$INSTDIR\MT5_Manager.exe" "$0"
+
+    ${If} $EnableMaster == "true"
+      CreateShortCut "$DESKTOP\$(SHORTCUT_MASTER).lnk" "$INSTDIR\MT5_Manager.exe" "--mode master"
+      CreateShortCut "$SMPROGRAMS\$(SHORTCUT_FOLDER_NAME)\$(SHORTCUT_MASTER).lnk" "$INSTDIR\MT5_Manager.exe" "--mode master"
+    ${EndIf}
+    ${If} $EnableSlave == "true"
+      CreateShortCut "$DESKTOP\$(SHORTCUT_SLAVE).lnk" "$INSTDIR\MT5_Manager.exe" "--mode slave"
+      CreateShortCut "$SMPROGRAMS\$(SHORTCUT_FOLDER_NAME)\$(SHORTCUT_SLAVE).lnk" "$INSTDIR\MT5_Manager.exe" "--mode slave"
+    ${EndIf}
+
     CreateShortCut "$SMPROGRAMS\$(SHORTCUT_FOLDER_NAME)\$(SHORTCUT_README).lnk" "$INSTDIR\README.md"
     CreateShortCut "$SMPROGRAMS\$(SHORTCUT_FOLDER_NAME)\$(SHORTCUT_UNINSTALL).lnk" "$INSTDIR\uninstall.exe"
     CreateShortCut "$SMPROGRAMS\$(SHORTCUT_FOLDER_NAME)\$(SHORTCUT_WEBSITE).lnk" "https://mt5data.cidhub.com"
@@ -337,13 +358,17 @@ Section Uninstall
     Delete "$INSTDIR\icon.png"
     Delete "$INSTDIR\版权说明.txt"
 
-    Delete "$DESKTOP\TradeMind Manager.lnk"
-    Delete "$SMPROGRAMS\TradeMind MT5\TradeMind Manager.lnk"
-    Delete "$SMPROGRAMS\TradeMind MT5\README.lnk"
-    Delete "$SMPROGRAMS\TradeMind MT5\Uninstall.lnk"
-    Delete "$SMPROGRAMS\TradeMind MT5\官方网站.lnk"
+    Delete "$DESKTOP\$(SHORTCUT_MANAGER).lnk"
+    Delete "$DESKTOP\$(SHORTCUT_MASTER).lnk"
+    Delete "$DESKTOP\$(SHORTCUT_SLAVE).lnk"
+    Delete "$SMPROGRAMS\$(SHORTCUT_FOLDER_NAME)\$(SHORTCUT_MANAGER).lnk"
+    Delete "$SMPROGRAMS\$(SHORTCUT_FOLDER_NAME)\$(SHORTCUT_MASTER).lnk"
+    Delete "$SMPROGRAMS\$(SHORTCUT_FOLDER_NAME)\$(SHORTCUT_SLAVE).lnk"
+    Delete "$SMPROGRAMS\$(SHORTCUT_FOLDER_NAME)\$(SHORTCUT_README).lnk"
+    Delete "$SMPROGRAMS\$(SHORTCUT_FOLDER_NAME)\$(SHORTCUT_UNINSTALL).lnk"
+    Delete "$SMPROGRAMS\$(SHORTCUT_FOLDER_NAME)\$(SHORTCUT_WEBSITE).lnk"
 
-    RMDir "$SMPROGRAMS\TradeMind MT5"
+    RMDir "$SMPROGRAMS\$(SHORTCUT_FOLDER_NAME)"
     RMDir /r "$INSTDIR\config"
     RMDir /r "$INSTDIR\logs"
     RMDir "$INSTDIR"

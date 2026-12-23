@@ -3,6 +3,7 @@
 import tkinter as tk
 from tkinter import ttk, messagebox
 from common.i18n import _
+from common.tk_scroll import bind_widget_mousewheel
 
 
 class DashboardTab:
@@ -13,11 +14,12 @@ class DashboardTab:
         self.frame = ttk.Frame(notebook)
         notebook.add(self.frame, text=_("TAB_DASHBOARD"))
         
-        # 读取配置中的 enabled 状态
+        # 读取配置中的 enabled 状态（按客户端模式过滤）
+        mode = getattr(app, 'mode', 'unified')
         master_config = app.config_manager.load_config("master_config")
         slave_config = app.config_manager.load_config("slave_config")
-        self.enable_master = master_config.get('enabled', True)
-        self.enable_slave = slave_config.get('enabled', True)
+        self.enable_master = mode in ('unified', 'master') and master_config.get('enabled', True)
+        self.enable_slave = mode in ('unified', 'slave') and slave_config.get('enabled', True)
         
         self.create_ui()
 
@@ -31,7 +33,12 @@ class DashboardTab:
         title_frame = ttk.Frame(main_frame)
         title_frame.pack(fill=tk.X, pady=(0, 10))
         
-        title_label = ttk.Label(title_frame, text=_("DASHBOARD_TITLE"), 
+        mode = getattr(self.app, 'mode', 'unified')
+        title_key = {
+            'master': 'DASHBOARD_TITLE_MASTER',
+            'slave': 'DASHBOARD_TITLE_SLAVE',
+        }.get(mode, 'DASHBOARD_TITLE')
+        title_label = ttk.Label(title_frame, text=_(title_key), 
                                font=('Arial', 16, 'bold'))
         title_label.pack(side=tk.LEFT)
         
@@ -117,6 +124,7 @@ class DashboardTab:
         
         self.mt5_listbox = tk.Listbox(mt5_frame, height=5)
         self.mt5_listbox.pack(fill=tk.X, pady=5)
+        bind_widget_mousewheel(self.mt5_listbox)
         
         ttk.Button(mt5_frame, text=_("BTN_DETECT_MT5"), 
                   command=self.detect_mt5).pack()

@@ -4,6 +4,7 @@ import tkinter as tk
 from tkinter import ttk, scrolledtext
 from pathlib import Path
 from common.i18n import _
+from common.tk_scroll import bind_widget_mousewheel
 
 
 class LogsTab:
@@ -51,6 +52,7 @@ class LogsTab:
             state=tk.DISABLED
         )
         self.log_text.pack(fill=tk.BOTH, expand=True)
+        bind_widget_mousewheel(self.log_text)
 
         # 加载日志
         self.load_logs()

@@ -11,14 +11,16 @@ import time
 import argparse
 from pathlib import Path
 from typing import Dict, Any, Optional
-import MetaTrader5 as mt5
 
 # Add parent directory to path for imports
 sys.path.insert(0, str(Path(__file__).parent.parent))
 
 from common.mqtt_client import MQTTClient
 from common.account_reporter import AccountReporter
+from common.mt5_runtime import get_mt5_module, mt5_unavailable_message
 from common.utils import setup_logger, get_resource_path
+
+mt5 = get_mt5_module()
 
 
 class SlaveSignalReceiver:
@@ -60,6 +62,9 @@ class SlaveSignalReceiver:
         # 初始化所有组件
         self._init_components(base_dir)
 
+        # 最近收到的信号（供 UI 历史显示）
+        self.recent_signals = []
+
         # 保存命令行参数（优先级高于配置）
         self.mt5_login_override = mt5_login
         self.mt5_password_override = mt5_password
@@ -97,6 +102,34 @@ class SlaveSignalReceiver:
                 'max_lot': 100.0,
                 'comment_prefix': 'TM_'
             },
+            'risk': {
+                'lot_mode': 'multiplier',
+                'lot_multiplier': 1.0,
+                'fixed_lot': 0.1,
+                'balance_ratio': 1.0,
+                'usd_per_lot': 1000.0,
+                'incremental_base': 0.01,
+                'incremental_step': 0.01,
+                'min_lot': 0.01,
+                'max_lot': 888.8,
+                'skip_lot_less_than': 0.01,
+                'skip_lot_greater_than': 888.8
+            },
+            'filter': {
+                'follow_buy': True,
+                'follow_sell': True,
+                'follow_market_orders': True,
+                'follow_pending_orders': False,
+                'follow_old_orders': False,
+                'follow_close': True,
+                'follow_sl_tp': False,
+                'allow_duplicate_follow': False
+            },
+            'trailing_stop': {
+                'enabled': False,
+                'profit_points': 100,
+                'trail_points': 50
+            },
             'risk_management': {
                 'max_daily_loss': 1000.0,
                 'max_drawdown_percent': 20.0,
@@ -128,7 +161,7 @@ class SlaveSignalReceiver:
         self.logger = setup_logger(
             name="slave_signal_receiver",
             log_file=self.config['logging']['file'],
-            level=getattr(self.config['logging'], 'level', 'INFO')
+            level=self.config['logging'].get('level', 'INFO')
         )
 
         # 自动生成 Client ID（基于机器码）
@@ -336,12 +369,23 @@ class SlaveSignalReceiver:
             print(f"✅ 授权验证成功")
             print(f"{'='*60}\n")
             
+            if mt5 is None:
+                message = mt5_unavailable_message()
+                self.logger.error(message)
+                print(f"❌ {message}")
+                print(f"{'='*60}\n")
+                return False
+
             self.logger.info("Attempting to initialize MetaTrader5...")
             self.logger.info(f"Python executable: {sys.executable}")
             self.logger.info(f"Current working directory: {os.getcwd()}")
             
             # 获取 Terminal 路径（从配置或命令行参数）
-            terminal_path = self.config.get('mt5_terminal_path')
+            terminal_path = (
+                self.config.get('mt5_terminal_path')
+                or self.config.get('mt5', {}).get('terminal_path')
+                or ''
+            )
             
             if terminal_path:
                 self.logger.info(f"Connecting to MT5 Terminal: {terminal_path}")
@@ -470,6 +514,17 @@ class SlaveSignalReceiver:
         """
         try:
             signal_type = payload.get('signal_type')
+            self.recent_signals.append({
+                'time': payload.get('timestamp') or time.time(),
+                'type': payload.get('action', signal_type or ''),
+                'symbol': payload.get('symbol', ''),
+                'direction': payload.get('order_type', payload.get('action', '')),
+                'price': payload.get('price', payload.get('close_price', 0)),
+                'volume': payload.get('volume', 0),
+                'status': '已接收',
+            })
+            if len(self.recent_signals) > 200:
+                self.recent_signals = self.recent_signals[-200:]
             
             if signal_type == 'order':
                 self.handle_order_signal(payload)
@@ -483,9 +538,43 @@ class SlaveSignalReceiver:
         except Exception as e:
             self.logger.error(f"Error processing message: {e}", exc_info=True)
 
+    def _auto_trading_enabled(self) -> bool:
+        return self.config.get('security', {}).get('allow_auto_trading', True)
+
+    def _resolve_ticket(self, ticket):
+        """将 Master 订单号映射为 Slave 本地订单号"""
+        if ticket is None:
+            return ticket
+        try:
+            info = self.risk_manager.processed_orders.get(ticket)
+            if isinstance(info, dict):
+                return info.get('slave_ticket', ticket)
+        except Exception:
+            pass
+        return ticket
+
+    @staticmethod
+    def _reverse_order_type(order_type):
+        reverse_map = {0: 1, 1: 0, 2: 3, 3: 2, 4: 5, 5: 4, 6: 7, 7: 6}
+        if isinstance(order_type, int):
+            return reverse_map.get(order_type, order_type)
+        if isinstance(order_type, str):
+            upper = order_type.upper()
+            reverse_names = {
+                'BUY': 'SELL', 'SELL': 'BUY',
+                'BUY_LIMIT': 'SELL_LIMIT', 'SELL_LIMIT': 'BUY_LIMIT',
+                'BUY_STOP': 'SELL_STOP', 'SELL_STOP': 'BUY_STOP',
+            }
+            return reverse_names.get(upper, order_type)
+        return order_type
+
     def handle_order_signal(self, payload: Dict[str, Any]):
         """处理订单信号"""
         try:
+            if not self._auto_trading_enabled():
+                self.logger.warning("Auto trading disabled (security.allow_auto_trading=false), order ignored")
+                return
+
             # === 风控检查 ===
             if not self.risk_manager.check_risk_limits():
                 reason = self.risk_manager.risk_status.blocked_reason
@@ -510,6 +599,13 @@ class SlaveSignalReceiver:
             magic = payload.get('magic', 0)
             comment = payload.get('comment', '')
             master_ticket = payload.get('ticket', 0)
+
+            if self.config.get('common', {}).get('reverse_trading', False):
+                reversed_type = self._reverse_order_type(order_type)
+                if reversed_type != order_type:
+                    self.logger.info(f"Reverse trading: order_type {order_type} -> {reversed_type}")
+                    order_type = reversed_type
+                sl, tp = tp, sl
 
             print(f"\n📥 收到交易信号: {symbol}")
 
@@ -742,8 +838,19 @@ class SlaveSignalReceiver:
     def handle_modify_signal(self, payload: Dict[str, Any]):
         """处理修改信号"""
         try:
+            if not self._auto_trading_enabled():
+                self.logger.warning("Auto trading disabled, modify ignored")
+                return
             action = payload.get('action')
-            ticket = payload.get('ticket')
+            ticket = self._resolve_ticket(payload.get('ticket'))
+
+            filter_config = self.config.get('filter', {})
+            if action == 'modify_position' and not filter_config.get('follow_sl_tp', False):
+                self.logger.info("follow_sl_tp disabled, position modify ignored")
+                return
+            if action in ('modify_pending', 'delete_pending') and not filter_config.get('follow_pending_orders', False):
+                self.logger.info(f"follow_pending_orders disabled, {action} ignored")
+                return
             
             print(f"\n📥 收到修改信号: {action} ticket={ticket}")
             
@@ -849,8 +956,14 @@ class SlaveSignalReceiver:
         - limit_close: 限价平仓（挂单）
         """
         try:
+            if not self._auto_trading_enabled():
+                self.logger.warning("Auto trading disabled, close ignored")
+                return
+            if not self.config.get('filter', {}).get('follow_close', True):
+                self.logger.info("follow_close disabled, close signal ignored")
+                return
             action = payload.get('action')
-            ticket = payload.get('ticket')
+            ticket = self._resolve_ticket(payload.get('ticket'))
             
             print(f"\n📥 收到平仓信号: {action} ticket={ticket}")
             
@@ -1010,8 +1123,8 @@ class SlaveSignalReceiver:
                         self.logger.info(f"Closed: ticket={pos.ticket}")
                     else:
                         self.logger.error(f"Failed to close #{pos.ticket}: request={request}, retcode={result.retcode}, comment={result.comment}")
-                self.logger.info(f"Closed {closed_count} {type_name} positions")
-                print(f"   ✅ 已平 {closed_count} 个 {type_name} 仓位")
+            self.logger.info(f"Closed {closed_count} {type_name} positions")
+            print(f"   ✅ 已平 {closed_count} 个 {type_name} 仓位")
             
         except Exception as e:
             self.logger.error(f"Error closing {type_name} positions: {e}", exc_info=True)
@@ -1101,6 +1214,129 @@ class SlaveSignalReceiver:
         except Exception as e:
             self.logger.error(f"Limit close exception: ticket={ticket}", exc_info=True)
             print(f"   ❌ 限价平仓异常: {e}")
+    def _write_state_snapshot(self):
+        """写入账户/挂单/持仓/历史成交快照供管理面板读取"""
+        try:
+            base_dir = Path(sys.executable).parent if getattr(sys, 'frozen', False) else Path(__file__).parent.parent
+            state = self._collect_state('slave')
+            state['master_account'] = self.config.get('master_account', '')
+            state_path = base_dir / 'logs' / 'slave_state.json'
+            state_path.parent.mkdir(parents=True, exist_ok=True)
+            tmp_path = state_path.with_suffix('.tmp')
+            with open(tmp_path, 'w', encoding='utf-8') as f:
+                json.dump(state, f, ensure_ascii=False)
+            os.replace(tmp_path, state_path)
+        except Exception as e:
+            self.logger.debug(f"Failed to write state snapshot: {e}")
+
+    @staticmethod
+    def _order_type_name(order_type):
+        return {
+            0: 'BUY', 1: 'SELL', 2: 'BUY_LIMIT', 3: 'SELL_LIMIT',
+            4: 'BUY_STOP', 5: 'SELL_STOP', 6: 'BUY_STOP_LIMIT',
+            7: 'SELL_STOP_LIMIT',
+        }.get(order_type, str(order_type))
+
+    def _collect_state(self, role: str) -> dict:
+        from datetime import datetime, timedelta
+        state = {
+            'role': role,
+            'timestamp': time.time(),
+            'account': {},
+            'orders': [],
+            'positions': [],
+            'history': [],
+            'signals': list(getattr(self, 'recent_signals', []))[-200:],
+        }
+        try:
+            account = mt5.account_info()
+            if account:
+                state['account'] = {
+                    'login': account.login,
+                    'server': account.server,
+                    'company': account.company,
+                    'balance': account.balance,
+                    'equity': account.equity,
+                    'margin': account.margin,
+                    'margin_free': account.margin_free,
+                    'margin_level': account.margin_level,
+                    'profit': account.profit,
+                    'credit': getattr(account, 'credit', 0),
+                    'currency': getattr(account, 'currency', ''),
+                    'leverage': getattr(account, 'leverage', 0),
+                }
+        except Exception as e:
+            self.logger.debug(f"State account failed: {e}")
+
+        try:
+            for o in (mt5.orders_get() or ()):
+                state['orders'].append({
+                    'ticket': o.ticket,
+                    'symbol': o.symbol,
+                    'type': o.type,
+                    'type_name': self._order_type_name(o.type),
+                    'volume': o.volume_current,
+                    'price_open': o.price_open,
+                    'sl': o.sl,
+                    'tp': o.tp,
+                    'magic': o.magic,
+                    'comment': o.comment,
+                    'time': getattr(o, 'time_setup', 0),
+                })
+        except Exception as e:
+            self.logger.debug(f"State orders failed: {e}")
+
+        try:
+            for p in (mt5.positions_get() or ()):
+                state['positions'].append({
+                    'ticket': p.ticket,
+                    'symbol': p.symbol,
+                    'type': p.type,
+                    'type_name': 'BUY' if p.type == 0 else 'SELL',
+                    'volume': p.volume,
+                    'price_open': p.price_open,
+                    'price_current': p.price_current,
+                    'sl': p.sl,
+                    'tp': p.tp,
+                    'profit': p.profit,
+                    'swap': p.swap,
+                    'magic': p.magic,
+                    'comment': p.comment,
+                    'time': getattr(p, 'time', 0),
+                })
+        except Exception as e:
+            self.logger.debug(f"State positions failed: {e}")
+
+        try:
+            time_to = datetime.now()
+            time_from = time_to - timedelta(days=1)
+            deals = mt5.history_deals_get(time_from, time_to) or ()
+            entry_names = {
+                getattr(mt5, 'DEAL_ENTRY_IN', 0): 'IN',
+                getattr(mt5, 'DEAL_ENTRY_OUT', 1): 'OUT',
+                getattr(mt5, 'DEAL_ENTRY_INOUT', 2): 'INOUT',
+            }
+            for d in list(deals)[-200:]:
+                state['history'].append({
+                    'deal': d.ticket,
+                    'order': getattr(d, 'order', 0),
+                    'position_id': getattr(d, 'position_id', 0),
+                    'symbol': d.symbol,
+                    'type': d.type,
+                    'entry': d.entry,
+                    'entry_name': entry_names.get(d.entry, str(d.entry)),
+                    'volume': d.volume,
+                    'price': d.price,
+                    'profit': d.profit,
+                    'commission': getattr(d, 'commission', 0),
+                    'swap': getattr(d, 'swap', 0),
+                    'time': getattr(d, 'time', 0),
+                })
+        except Exception as e:
+            self.logger.debug(f"State history failed: {e}")
+
+        return state
+
     def run(self):
         """运行从服务器"""
         self.logger.info("="*60)
@@ -1194,6 +1430,7 @@ class SlaveSignalReceiver:
                             self.risk_manager.update_position_count(position_count, total_lots)
                     except:
                         pass
+                    self._write_state_snapshot()
                     last_position_update = current_time
                 
                 time.sleep(1)

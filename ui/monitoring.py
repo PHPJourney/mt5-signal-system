@@ -1,8 +1,11 @@
 # ui/monitoring.py
 """监控模块"""
+import json
+import time
 import tkinter as tk
 from tkinter import ttk
 from common.i18n import _
+from common.tk_scroll import bind_widget_mousewheel
 
 
 class MonitoringTab:
@@ -13,11 +16,12 @@ class MonitoringTab:
         self.frame = ttk.Frame(notebook)
         notebook.add(self.frame, text=_("TAB_MONITORING"))
         
-        # 读取配置中的 enabled 状态
+        # 读取配置中的 enabled 状态（按客户端模式过滤）
+        mode = getattr(app, 'mode', 'unified')
         master_config = app.config_manager.load_config("master_config")
         slave_config = app.config_manager.load_config("slave_config")
-        self.enable_master = master_config.get('enabled', True)
-        self.enable_slave = slave_config.get('enabled', True)
+        self.enable_master = mode in ('unified', 'master') and master_config.get('enabled', True)
+        self.enable_slave = mode in ('unified', 'slave') and slave_config.get('enabled', True)
         
         self.create_ui()
     
@@ -70,19 +74,63 @@ class MonitoringTab:
 
         self.signal_tree.pack(side=tk.LEFT, fill=tk.BOTH, expand=True)
         scrollbar.pack(side=tk.RIGHT, fill=tk.Y)
+        bind_widget_mousewheel(self.signal_tree)
 
         # 加载信号历史
         self.load_signal_history()
     
+    @staticmethod
+    def _direction_name(value):
+        mapping = {
+            0: 'BUY', 1: 'SELL', 2: 'BUY_LIMIT', 3: 'SELL_LIMIT',
+            4: 'BUY_STOP', 5: 'SELL_STOP', 6: 'BUY_STOP_LIMIT',
+            7: 'SELL_STOP_LIMIT',
+        }
+        if isinstance(value, int):
+            return mapping.get(value, str(value))
+        return str(value)
+
     def load_signal_history(self):
-        """从日志文件加载信号历史"""
-        # TODO: 实现从日志文件读取真实数据
-        pass
+        """从 Master/Slave 状态快照加载信号历史"""
+        if not hasattr(self, 'signal_tree'):
+            return
+        for item in self.signal_tree.get_children():
+            self.signal_tree.delete(item)
+
+        records = []
+        for role in ('master', 'slave'):
+            state_path = self.app.base_dir / 'logs' / f'{role}_state.json'
+            if not state_path.exists():
+                continue
+            try:
+                with open(state_path, 'r', encoding='utf-8') as f:
+                    state = json.load(f)
+                for sig in state.get('signals', []) or []:
+                    records.append((role, sig))
+            except Exception:
+                continue
+
+        records.sort(key=lambda item: item[1].get('time', 0))
+        for role, sig in reversed(records[-200:]):
+            ts = sig.get('time', 0)
+            try:
+                time_text = time.strftime('%Y-%m-%d %H:%M:%S', time.localtime(float(ts)))
+            except Exception:
+                time_text = str(ts)
+            self.signal_tree.insert('', tk.END, values=(
+                time_text,
+                f"{role}:{sig.get('type', '')}",
+                sig.get('symbol', ''),
+                self._direction_name(sig.get('direction', '')),
+                f"{float(sig.get('price', 0) or 0):.5f}",
+                sig.get('volume', ''),
+                sig.get('status', ''),
+            ))
     
     def refresh_status(self):
         """刷新连接状态（从心跳文件和日志文件读取）"""
         try:
-            import time
+            self.load_signal_history()
             
             # 检查 Master 连接状态
             if hasattr(self, 'master_conn_label'):

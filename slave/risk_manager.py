@@ -3,11 +3,13 @@ Risk Management Module for TradeMind MT5
 Implements comprehensive risk control mechanisms
 """
 
-import MetaTrader5 as mt5
 from datetime import datetime, date, time, timedelta
 from typing import Dict, Optional, List
 from common.models import RiskStatus
+from common.mt5_runtime import get_mt5_module
 from common.utils import setup_logger
+
+mt5 = get_mt5_module()
 
 
 class RiskManager:
@@ -64,6 +66,45 @@ class RiskManager:
         self.logger.info(f"Lot mode: {self.risk_config.get('lot_mode', 'multiplier')}")
         self.logger.info(f"Follow mode: {self.common_config.get('follow_mode', 'both')}")
 
+    def _risk_get(self, key: str, default=0):
+        if key in self.risk_config:
+            return self.risk_config.get(key, default)
+        if key in self.common_config:
+            return self.common_config.get(key, default)
+        return self.config.get(key, default)
+
+    def _filter_get(self, key: str, default=0):
+        if key in self.filter_config:
+            return self.filter_config.get(key, default)
+        if key in self.risk_config:
+            return self.risk_config.get(key, default)
+        return self.config.get(key, default)
+
+    @staticmethod
+    def _order_side_and_kind(order_type):
+        pending_types = {
+            2: 'BUY', 3: 'SELL', 4: 'BUY', 5: 'SELL', 6: 'BUY', 7: 'SELL',
+        }
+        if isinstance(order_type, str):
+            upper = order_type.upper()
+            if upper in ('BUY', 'SELL'):
+                return upper, 'market'
+            if upper in ('PENDING', 'MARKET'):
+                return None, upper.lower()
+            if 'BUY' in upper:
+                return 'BUY', 'pending'
+            if 'SELL' in upper:
+                return 'SELL', 'pending'
+            return None, upper.lower()
+        if isinstance(order_type, int):
+            if order_type == 0:
+                return 'BUY', 'market'
+            if order_type == 1:
+                return 'SELL', 'market'
+            if order_type in pending_types:
+                return pending_types[order_type], 'pending'
+        return None, None
+
     def check_risk_limits(self) -> bool:
         """
         检查所有风险限制
@@ -111,21 +152,21 @@ class RiskManager:
         """
         # 检查多空过滤
         follow_mode = self.common_config.get('follow_mode', 'both')
-        if follow_mode == 'long_only' and signal.get('type') == 'SELL':
+        side, kind = self._order_side_and_kind(signal.get('order_type', signal.get('type')))
+        if follow_mode in ('long_only', 'buy_only') and side == 'SELL':
             return False, "Filter: Long only mode"
-        if follow_mode == 'short_only' and signal.get('type') == 'BUY':
+        if follow_mode in ('short_only', 'sell_only') and side == 'BUY':
             return False, "Filter: Short only mode"
 
         # 检查订单类型过滤（市价单/挂单）
-        order_type = signal.get('order_type', 'market')
-        if order_type == 'pending' and not self.filter_config.get('follow_pending_orders', False):
+        if kind == 'pending' and not self._filter_get('follow_pending_orders', False):
             return False, "Filter: Pending orders disabled"
-        if order_type == 'market' and not self.filter_config.get('follow_market_orders', True):
+        if kind == 'market' and not self._filter_get('follow_market_orders', True):
             return False, "Filter: Market orders disabled"
 
         # 检查重复跟单
         master_ticket = signal.get('ticket', 0)
-        if not self.filter_config.get('allow_duplicate_follow', False):
+        if not self._filter_get('allow_duplicate_follow', False):
             if master_ticket in self.processed_orders:
                 return False, f"Filter: Duplicate order (ticket={master_ticket})"
 
@@ -329,8 +370,8 @@ class RiskManager:
 
     def _check_daily_profit(self) -> bool:
         """检查每日盈利限制"""
-        max_profit_percent = self.config.get('max_profit_percent', 0)
-        max_profit_usd = self.config.get('max_profit_usd', 0)
+        max_profit_percent = self._risk_get('max_profit_percent', 0)
+        max_profit_usd = self._risk_get('max_profit_usd', 0)
 
         if max_profit_percent == 0 and max_profit_usd == 0:
             return True
@@ -358,7 +399,7 @@ class RiskManager:
 
     def _check_session_loss(self) -> bool:
         """检查会话亏损"""
-        session_loss_limit = self.config.get('session_loss_usd', 0)
+        session_loss_limit = self._risk_get('session_loss_usd', 0)
         if session_loss_limit == 0:
             return True
 
@@ -376,7 +417,7 @@ class RiskManager:
 
     def _check_session_profit(self) -> bool:
         """检查会话盈利"""
-        session_profit_limit = self.config.get('session_profit_usd', 0)
+        session_profit_limit = self._risk_get('session_profit_usd', 0)
         if session_profit_limit == 0:
             return True
 
@@ -394,8 +435,8 @@ class RiskManager:
 
     def _check_time_window(self) -> bool:
         """检查允许交易时间段"""
-        start_str = self.config.get('allowed_hours_start', '00:00:00')
-        end_str = self.config.get('allowed_hours_end', '23:59:59')
+        start_str = self._filter_get('allowed_hours_start', '00:00:00')
+        end_str = self._filter_get('allowed_hours_end', '23:59:59')
 
         if start_str == '00:00:00' and end_str == '23:59:59':
             return True
@@ -408,7 +449,9 @@ class RiskManager:
 
     def _check_order_age(self, signal: Dict) -> bool:
         """检查订单年龄"""
-        max_age = self.config.get('max_order_age_minutes', 0)
+        if self._filter_get('follow_old_orders', False):
+            return True
+        max_age = self._filter_get('max_order_age_minutes', 0)
         if max_age == 0:
             return True
 
@@ -475,7 +518,7 @@ class RiskManager:
 
     def _check_magic_filter(self, signal: Dict) -> bool:
         """检查 Magic 过滤"""
-        allowed_magics = self.config.get('allowed_magics', [])
+        allowed_magics = self._filter_get('allowed_magics', [])
         if not allowed_magics:
             return True
 
@@ -484,7 +527,7 @@ class RiskManager:
 
     def _check_comment_filter(self, signal: Dict) -> bool:
         """检查注释过滤"""
-        required_comments = self.config.get('required_comments', [])
+        required_comments = self._filter_get('required_comments', [])
         if not required_comments:
             return True
 
@@ -493,8 +536,8 @@ class RiskManager:
 
     def _check_symbol_filter(self, symbol: str) -> bool:
         """检查货币对过滤"""
-        whitelist = self.config.get('whitelist_symbols', [])
-        blacklist = self.config.get('blacklist_symbols', [])
+        whitelist = self._filter_get('whitelist_symbols', [])
+        blacklist = self._filter_get('blacklist_symbols', [])
 
         if whitelist and symbol not in whitelist:
             return False
@@ -506,8 +549,8 @@ class RiskManager:
 
     def _check_lot_filter(self, volume: float) -> bool:
         """检查手数过滤"""
-        min_lot = self.config.get('skip_lot_less_than', 0)
-        max_lot = self.config.get('skip_lot_greater_than', 888.8)
+        min_lot = self._filter_get('skip_lot_less_than', 0)
+        max_lot = self._filter_get('skip_lot_greater_than', 888.8)
 
         if min_lot > 0 and volume < min_lot:
             return False
@@ -519,8 +562,8 @@ class RiskManager:
 
     def _check_position_limits(self) -> bool:
         """检查持仓数量限制"""
-        max_positions = self.config.get('max_positions', 0)
-        max_total_lots = self.config.get('max_total_lots', 0)
+        max_positions = self._risk_get('max_positions', 0)
+        max_total_lots = self._risk_get('max_total_lots', 0)
 
         if max_positions > 0 and self.position_count >= max_positions:
             return False

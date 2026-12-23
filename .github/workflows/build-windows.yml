@@ -1,4 +1,4 @@
-name: Build Windows Installer
+name: Build Desktop Installers
 
 on:
   push:
@@ -255,7 +255,10 @@ jobs:
             --hidden-import "common.i18n" `
             --hidden-import "common.models" `
             --hidden-import "common.utils" `
+            --hidden-import "common.mt5_runtime" `
+            --hidden-import "common.tk_scroll" `
             --hidden-import "common.account_reporter" `
+            --hidden-import "master.auth_manager" `
             --hidden-import "services" `
             --hidden-import "services.mt5_detector" `
             --hidden-import "services.process_manager" `
@@ -264,6 +267,8 @@ jobs:
             --hidden-import "ui.dashboard" `
             --hidden-import "ui.master_config" `
             --hidden-import "ui.slave_config" `
+            --hidden-import "ui.license" `
+            --hidden-import "ui.live_data" `
             --hidden-import "ui.monitoring" `
             --hidden-import "ui.logs" `
             --hidden-import "paho.mqtt.client" `
@@ -640,9 +645,175 @@ jobs:
           path: dist/TradeMind_MT5_Installer*.exe
           retention-days: 30
 
+  build-macos:
+    name: Build macOS App (x86_64)
+    needs: build-windows-exes
+    runs-on: macos-15-intel
+
+    defaults:
+      run:
+        working-directory: ${{ github.workspace }}
+
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v5
+
+      - name: Setup Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.13'
+
+      - name: Cache pip dependencies
+        uses: actions/cache@v4
+        with:
+          path: ~/Library/Caches/pip
+          key: ${{ runner.os }}-${{ runner.arch }}-pip-${{ hashFiles('**/requirements.txt') }}
+          restore-keys: |
+            ${{ runner.os }}-${{ runner.arch }}-pip-
+
+      - name: Install dependencies
+        run: |
+          python3 -m pip install --upgrade pip
+          python3 -m pip install pyinstaller psutil pillow
+
+      - name: Download Windows service EXEs
+        uses: actions/download-artifact@v4
+        with:
+          name: windows-build
+          path: windows-artifact
+
+      - name: Calculate version
+        id: version
+        run: |
+          if [ "${GITHUB_REF_TYPE}" = "tag" ]; then
+            VERSION="${GITHUB_REF_NAME#v}"
+          elif [ -n "${INPUT_RELEASE_VERSION}" ]; then
+            VERSION="${INPUT_RELEASE_VERSION#v}"
+          else
+            VERSION="dev-${GITHUB_SHA:0:7}"
+          fi
+          echo "VERSION=$VERSION" >> "$GITHUB_ENV"
+          echo "version=$VERSION" >> "$GITHUB_OUTPUT"
+        env:
+          INPUT_RELEASE_VERSION: ${{ github.event.inputs.release_version }}
+
+      - name: Build macOS apps
+        run: |
+          P="${GITHUB_WORKSPACE}"
+          rm -rf dist macos-build
+          COMMON=(
+            --clean --noconfirm --onefile --windowed
+            --add-data "$P/lang:lang"
+            --add-data "$P/ui:ui"
+            --add-data "$P/services:services"
+            --add-data "$P/common:common"
+            --add-data "$P/master:master"
+            --hidden-import tkinter
+            --hidden-import tkinter.ttk
+            --hidden-import tkinter.scrolledtext
+            --hidden-import tkinter.messagebox
+            --hidden-import tkinter.filedialog
+            --hidden-import psutil
+            --hidden-import master.auth_manager
+            --hidden-import common.i18n
+            --hidden-import common.models
+            --hidden-import common.utils
+            --hidden-import common.mt5_runtime
+            --hidden-import common.tk_scroll
+            --hidden-import services.mt5_detector
+            --hidden-import services.process_manager
+            --hidden-import services.config_manager
+            --hidden-import ui.dashboard
+            --hidden-import ui.master_config
+            --hidden-import ui.slave_config
+            --hidden-import ui.license
+            --hidden-import ui.live_data
+            --hidden-import ui.monitoring
+            --hidden-import ui.logs
+          )
+
+          build_app() {
+            local name="$1"
+            local entry="$2"
+            python3 -m PyInstaller "${COMMON[@]}" \
+              --name "$name" \
+              --distpath "$P/dist" \
+              --workpath "$P/macos-build/work-$name" \
+              --specpath "$P/macos-build/spec-$name" \
+              "$entry"
+            test -x "dist/$name.app/Contents/MacOS/$name"
+          }
+
+          build_app "MT5_Manager" "mt5_manager.py"
+          build_app "MT5_Master_Panel" "master_panel.py"
+          build_app "MT5_Slave_Panel" "slave_panel.py"
+
+      - name: Update macOS app titles and sign
+        run: |
+          VERSION="${{ steps.version.outputs.version }}"
+          python3 tools/update_macos_info.py dist/MT5_Manager.app \
+            --name "TradeMind 统一管理" --bundle-id com.trademind.mt5.unified --version "$VERSION"
+          python3 tools/update_macos_info.py dist/MT5_Master_Panel.app \
+            --name "TradeMind 喊单管理" --bundle-id com.trademind.mt5.master --version "$VERSION"
+          python3 tools/update_macos_info.py dist/MT5_Slave_Panel.app \
+            --name "TradeMind 跟单管理" --bundle-id com.trademind.mt5.slave --version "$VERSION"
+
+      - name: Package macOS applications
+        run: |
+          VERSION="${{ steps.version.outputs.version }}"
+          PKG_ROOT="dist/packages"
+          rm -rf "$PKG_ROOT"
+          mkdir -p "$PKG_ROOT"
+
+          U="$PKG_ROOT/TradeMind_MT5_Unified_macOS_x64"
+          mkdir -p "$U/config"
+          cp -R "dist/MT5_Manager.app" "$U/"
+          cp "windows-artifact/MT5_Master.exe" "windows-artifact/MT5_Slave.exe" "$U/"
+          cp "config/master_config.json" "config/slave_config.json" "$U/config/"
+          cp "README.md" "QUICKSTART.md" "install.sh" "start_manager.sh" "$U/"
+
+          M="$PKG_ROOT/TradeMind_MT5_Master_macOS_x64"
+          mkdir -p "$M/config"
+          cp -R "dist/MT5_Master_Panel.app" "$M/"
+          cp "windows-artifact/MT5_Master.exe" "$M/"
+          cp "config/master_config.json" "$M/config/"
+          cp "README.md" "QUICKSTART.md" "install.sh" "start_manager.sh" "$M/"
+
+          S="$PKG_ROOT/TradeMind_MT5_Slave_macOS_x64"
+          mkdir -p "$S/config"
+          cp -R "dist/MT5_Slave_Panel.app" "$S/"
+          cp "windows-artifact/MT5_Slave.exe" "$S/"
+          cp "config/slave_config.json" "$S/config/"
+          cp "README.md" "QUICKSTART.md" "install.sh" "start_manager.sh" "$S/"
+
+          for dir in "$U" "$M" "$S"; do
+            chmod +x "$dir/install.sh" "$dir/start_manager.sh"
+            name="$(basename "$dir")"
+            ditto -c -k --norsrc --keepParent "$dir" "dist/${name}_${VERSION}.zip"
+            hdiutil create -volname "TradeMind MT5" -srcfolder "$dir" -ov -format UDZO \
+              "dist/${name}_${VERSION}.dmg"
+            pkgbuild --root "$dir" \
+              --identifier "com.trademind.mt5.${name}" \
+              --version "$VERSION" \
+              --install-location "/Applications/TradeMindMT5" \
+              "dist/${name}_${VERSION}.pkg"
+          done
+
+          ls -lh dist/TradeMind_MT5_*_macOS_x64_${VERSION}.*
+
+      - name: Upload macOS artifacts
+        uses: actions/upload-artifact@v4
+        with:
+          name: macos-build
+          path: |
+            dist/TradeMind_MT5_*_macOS_x64_*.zip
+            dist/TradeMind_MT5_*_macOS_x64_*.dmg
+            dist/TradeMind_MT5_*_macOS_x64_*.pkg
+          retention-days: 30
+
   create-release:
     name: Create GitHub Release
-    needs: build-nsis-installer
+    needs: [build-nsis-installer, build-macos]
     runs-on: ubuntu-latest
     if: |
       startsWith(github.ref, 'refs/tags/v') || 
@@ -688,6 +859,9 @@ jobs:
         with:
           files: |
             windows-installer/*.exe
+            macos-build/*.zip
+            macos-build/*.dmg
+            macos-build/*.pkg
           tag_name: ${{ steps.release_props.outputs.TAG_NAME }}
           name: "TradeMind MT5 ${{ steps.release_props.outputs.TAG_NAME }}"
           draft: ${{ steps.release_props.outputs.DRAFT == 'true' }}

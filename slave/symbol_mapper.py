@@ -4,8 +4,10 @@ Handles mapping between different broker symbol names
 """
 
 from typing import Dict, Optional
-import MetaTrader5 as mt5
+from common.mt5_runtime import get_mt5_module
 from common.utils import setup_logger
+
+mt5 = get_mt5_module()
 
 
 class SymbolMapper:
@@ -30,6 +32,8 @@ class SymbolMapper:
 
     def _refresh_available_symbols(self):
         """刷新可用交易品种列表"""
+        if mt5 is None:
+            return
         try:
             symbols = mt5.symbols_get()
             if symbols:

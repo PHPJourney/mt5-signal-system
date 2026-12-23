@@ -8,10 +8,16 @@ from .models import (
     TradingSignal, RiskStatus
 )
 from .utils import load_config, setup_logger, normalize_lot_size
-from .account_reporter import AccountReporter
 
 __all__ = [
     'SignalType', 'OrderType', 'SignalMessage', 'PositionInfo', 'OrderInfo',
     'TradingSignal', 'RiskStatus', 'load_config', 'setup_logger', 'normalize_lot_size',
     'AccountReporter'
 ]
+
+
+def __getattr__(name):
+    if name == 'AccountReporter':
+        from .account_reporter import AccountReporter
+        return AccountReporter
+    raise AttributeError(name)

@@ -16,9 +16,10 @@ from common.utils import setup_logger
 class LicenseManager:
     """许可证管理器"""
 
-    def __init__(self, license_file: str = "config/licenses.json"):
+    def __init__(self, license_file: str = "config/licenses.json",
+                 log_file: str = "logs/license.log"):
         self.license_file = Path(license_file)
-        self.logger = setup_logger("license_manager", "logs/license.log")
+        self.logger = setup_logger("license_manager", log_file)
         self.licenses = self._load_licenses()
 
     def _load_licenses(self) -> Dict:
@@ -37,7 +38,8 @@ class LicenseManager:
                 "blacklist": [],
                 "created_at": datetime.now().isoformat()
             }
-            self._save_licenses(default_data)
+            self.licenses = default_data
+            self._save_licenses()
             return default_data
 
     def _save_licenses(self):

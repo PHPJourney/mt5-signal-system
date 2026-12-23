@@ -73,9 +73,9 @@ LangString VALIDATION_MASTER_SLAVE_REQUIRED ${LANG_English} "Please select at le
 
 ; Shortcut and directory names
 LangString SHORTCUT_FOLDER_NAME ${LANG_English} "TradeMind MT5"
-LangString SHORTCUT_MANAGER ${LANG_English} "Manager"
-LangString SHORTCUT_MASTER ${LANG_English} "Master Engine"
-LangString SHORTCUT_SLAVE ${LANG_English} "Slave Node"
+LangString SHORTCUT_MANAGER ${LANG_English} "TradeMind MT5 Manager"
+LangString SHORTCUT_MASTER ${LANG_English} "Signal Manager"
+LangString SHORTCUT_SLAVE ${LANG_English} "Copy Trading"
 LangString SHORTCUT_README ${LANG_English} "README"
 LangString SHORTCUT_UNINSTALL ${LANG_English} "Uninstall"
 LangString SHORTCUT_WEBSITE ${LANG_English} "Website"

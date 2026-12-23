@@ -73,9 +73,9 @@ LangString VALIDATION_MASTER_SLAVE_REQUIRED ${LANG_SimpChinese} "请至少选择
 
 ; 快捷方式和目录名称
 LangString SHORTCUT_FOLDER_NAME ${LANG_SimpChinese} "TradeMind MT5"
-LangString SHORTCUT_MANAGER ${LANG_SimpChinese} "管理面板"
-LangString SHORTCUT_MASTER ${LANG_SimpChinese} "Master 引擎"
-LangString SHORTCUT_SLAVE ${LANG_SimpChinese} "Slave 节点"
+LangString SHORTCUT_MANAGER ${LANG_SimpChinese} "TradeMind MT5 管理"
+LangString SHORTCUT_MASTER ${LANG_SimpChinese} "喊单管理"
+LangString SHORTCUT_SLAVE ${LANG_SimpChinese} "跟单管理"
 LangString SHORTCUT_README ${LANG_SimpChinese} "README"
 LangString SHORTCUT_UNINSTALL ${LANG_SimpChinese} "卸载程序"
 LangString SHORTCUT_WEBSITE ${LANG_SimpChinese} "官方网站"

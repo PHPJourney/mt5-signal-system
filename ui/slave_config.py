@@ -2,6 +2,7 @@
 import tkinter as tk
 from tkinter import ttk, messagebox, filedialog
 from common.i18n import _
+from common.tk_scroll import bind_canvas_mousewheel
 
 
 class SlaveConfigTab:
@@ -39,7 +40,25 @@ class SlaveConfigTab:
         # 常用设置
         self.follow_mode_var = tk.StringVar(value="both")
         self.enable_alerts_var = tk.BooleanVar(value=True)
+        self.stop_alert_on_price_var = tk.BooleanVar(value=False)
+        self.reverse_trading_var = tk.BooleanVar(value=False)
+        self.magic_number_var = tk.IntVar(value=999999)
+        self.slippage_points_var = tk.IntVar(value=30)
+        self.comment_prefix_var = tk.StringVar(value="TM_")
         self.allow_auto_trading_var = tk.BooleanVar(value=True)
+        self.allow_dll_import_var = tk.BooleanVar(value=False)
+
+        # 账户上报
+        self.reporter_proxy_var = tk.StringVar()
+        self.reporter_interval_var = tk.IntVar(value=60)
+
+        # 高级设置 / 日志
+        self.refresh_interval_var = tk.IntVar(value=150)
+        self.auto_clear_traces_var = tk.BooleanVar(value=True)
+        self.disconnect_alert_var = tk.IntVar(value=30)
+        self.custom_comment_var = tk.StringVar()
+        self.log_level_var = tk.StringVar(value="INFO")
+        self.log_file_var = tk.StringVar(value="logs/slave.log")
         
         # 风险管理
         self.max_dd_percent_var = tk.DoubleVar()
@@ -70,6 +89,7 @@ class SlaveConfigTab:
         self.follow_sell_var = tk.BooleanVar(value=True)
         self.follow_market_var = tk.BooleanVar(value=True)
         self.follow_pending_var = tk.BooleanVar(value=False)
+        self.follow_old_orders_var = tk.BooleanVar(value=False)
         self.max_order_age_var = tk.DoubleVar()
         self.follow_close_var = tk.BooleanVar(value=True)
         self.follow_sl_tp_var = tk.BooleanVar(value=False)
@@ -98,7 +118,10 @@ class SlaveConfigTab:
         self.strategy_id_var.set(self.config.get('strategy_id', 'STRATEGY_001'))
         
         # MT5 终端
-        self.mt5_path_var.set(self.config.get('mt5', {}).get('terminal_path', ''))
+        self.mt5_path_var.set(
+            self.config.get('mt5_terminal_path')
+            or self.config.get('mt5', {}).get('terminal_path', '')
+        )
         
         # MQTT 配置
         mqtt_config = self.config.get('mqtt', {})
@@ -110,11 +133,35 @@ class SlaveConfigTab:
         
         # 常用设置
         common_config = self.config.get('common', {})
-        self.follow_mode_var.set(common_config.get('follow_mode', 'both'))
+        follow_mode = common_config.get('follow_mode', 'both')
+        self.follow_mode_var.set({
+            'buy_only': 'long_only',
+            'sell_only': 'short_only',
+        }.get(follow_mode, follow_mode))
         self.enable_alerts_var.set(common_config.get('enable_alerts', True))
+        self.stop_alert_on_price_var.set(common_config.get('stop_alert_on_price', False))
+        self.reverse_trading_var.set(common_config.get('reverse_trading', False))
+        self.magic_number_var.set(common_config.get('magic_number', 999999))
+        self.slippage_points_var.set(common_config.get('slippage_points', 30))
+        self.comment_prefix_var.set(common_config.get('comment_prefix', 'TM_'))
         
         security_config = self.config.get('security', {})
         self.allow_auto_trading_var.set(security_config.get('allow_auto_trading', True))
+        self.allow_dll_import_var.set(security_config.get('allow_dll_import', False))
+
+        reporter_config = self.config.get('account_reporter', {})
+        self.reporter_proxy_var.set(reporter_config.get('proxy_url', f"http://{self.broker_var.get()}:5000"))
+        self.reporter_interval_var.set(reporter_config.get('interval', 60))
+
+        advanced_config = self.config.get('advanced', {})
+        self.refresh_interval_var.set(advanced_config.get('refresh_interval_ms', 150))
+        self.auto_clear_traces_var.set(advanced_config.get('auto_clear_traces', True))
+        self.disconnect_alert_var.set(advanced_config.get('disconnect_alert_seconds', 30))
+        self.custom_comment_var.set(advanced_config.get('custom_comment', ''))
+
+        logging_config = self.config.get('logging', {})
+        self.log_level_var.set(logging_config.get('level', 'INFO'))
+        self.log_file_var.set(logging_config.get('file', 'logs/slave.log'))
         
         # 风险管理
         risk_config = self.config.get('risk', {})
@@ -147,6 +194,7 @@ class SlaveConfigTab:
         self.follow_sell_var.set(filter_config.get('follow_sell', True))
         self.follow_market_var.set(filter_config.get('follow_market_orders', True))
         self.follow_pending_var.set(filter_config.get('follow_pending_orders', False))
+        self.follow_old_orders_var.set(filter_config.get('follow_old_orders', False))
         self.follow_close_var.set(filter_config.get('follow_close', True))
         self.follow_sl_tp_var.set(filter_config.get('follow_sl_tp', False))
         self.allow_duplicate_var.set(filter_config.get('allow_duplicate_follow', False))
@@ -185,16 +233,20 @@ class SlaveConfigTab:
 
         canvas.pack(side="left", fill="both", expand=True)
         scrollbar.pack(side="right", fill="y")
+        bind_canvas_mousewheel(canvas)
 
         self._create_common_section(scrollable_frame)
         self._create_security_section(scrollable_frame)
         self._create_mt5_terminal_section(scrollable_frame)
+        self._create_reporter_section(scrollable_frame)
         self._create_mqtt_section(scrollable_frame)
         self._create_strategy_section(scrollable_frame)
         self._create_risk_section(scrollable_frame)
         self._create_lot_section(scrollable_frame)
         self._create_filter_section(scrollable_frame)
+        self._create_symbol_mapping_section(scrollable_frame)
         self._create_trailing_section(scrollable_frame)
+        self._create_advanced_section(scrollable_frame)
         
         btn_frame = ttk.Frame(scrollable_frame)
         btn_frame.pack(fill=tk.X, padx=10, pady=10)
@@ -221,11 +273,24 @@ class SlaveConfigTab:
         row = 0
         ttk.Label(common_frame, text=_("CONFIG_FOLLOW_MODE")).grid(row=row, column=0, sticky=tk.W, pady=2)
         mode_combo = ttk.Combobox(common_frame, textvariable=self.follow_mode_var, width=38, state="readonly")
-        mode_combo['values'] = ('buy_only', 'sell_only', 'both')
+        mode_combo['values'] = ('long_only', 'short_only', 'both')
         mode_combo.grid(row=row, column=1, padx=5)
         row += 1
 
         ttk.Checkbutton(common_frame, text=_("CONFIG_ENABLE_ALERTS"), variable=self.enable_alerts_var).grid(row=row, column=0, sticky=tk.W, pady=2)
+        ttk.Checkbutton(common_frame, text="价格触发停止警报", variable=self.stop_alert_on_price_var).grid(row=row, column=1, sticky=tk.W, pady=2)
+        row += 1
+        ttk.Checkbutton(common_frame, text="反向交易 (BUY↔SELL)", variable=self.reverse_trading_var).grid(row=row, column=0, sticky=tk.W, pady=2)
+        row += 1
+
+        ttk.Label(common_frame, text="Magic Number").grid(row=row, column=0, sticky=tk.W, pady=2)
+        ttk.Spinbox(common_frame, from_=0, to=9999999, textvariable=self.magic_number_var, width=38).grid(row=row, column=1, padx=5)
+        row += 1
+        ttk.Label(common_frame, text="滑点 (点数)").grid(row=row, column=0, sticky=tk.W, pady=2)
+        ttk.Spinbox(common_frame, from_=0, to=1000, textvariable=self.slippage_points_var, width=38).grid(row=row, column=1, padx=5)
+        row += 1
+        ttk.Label(common_frame, text="订单注释前缀").grid(row=row, column=0, sticky=tk.W, pady=2)
+        ttk.Entry(common_frame, textvariable=self.comment_prefix_var, width=40).grid(row=row, column=1, padx=5)
         row += 1
 
     def _create_security_section(self, parent):
@@ -234,6 +299,21 @@ class SlaveConfigTab:
         security_frame.pack(fill=tk.X, padx=10, pady=5)
 
         ttk.Checkbutton(security_frame, text=_("CONFIG_ALLOW_AUTO_TRADING"), variable=self.allow_auto_trading_var).pack(anchor=tk.W, pady=2)
+        ttk.Checkbutton(security_frame, text="允许 DLL 导入", variable=self.allow_dll_import_var).pack(anchor=tk.W, pady=2)
+
+    def _create_reporter_section(self, parent):
+        """创建账户上报配置区域"""
+        reporter_frame = ttk.LabelFrame(parent, text="账户上报配置", padding=10)
+        reporter_frame.pack(fill=tk.X, padx=10, pady=5)
+
+        row = 0
+        ttk.Label(reporter_frame, text="Auth Proxy URL").grid(row=row, column=0, sticky=tk.W, pady=2)
+        ttk.Entry(reporter_frame, textvariable=self.reporter_proxy_var, width=40).grid(row=row, column=1, padx=5)
+        ttk.Label(reporter_frame, text="(如: http://154.36.184.20:5000)", foreground="gray").grid(row=row, column=2, sticky=tk.W)
+        row += 1
+        ttk.Label(reporter_frame, text="上报间隔(秒)").grid(row=row, column=0, sticky=tk.W, pady=2)
+        ttk.Spinbox(reporter_frame, from_=10, to=300, increment=10, textvariable=self.reporter_interval_var, width=38).grid(row=row, column=1, padx=5)
+        ttk.Label(reporter_frame, text="(默认 60 秒)", foreground="gray").grid(row=row, column=2, sticky=tk.W)
 
     def _create_mt5_terminal_section(self, parent):
         """创建 MT5 终端选择区域"""
@@ -360,6 +440,10 @@ class SlaveConfigTab:
         ttk.Spinbox(risk_frame, from_=0, to=100000, increment=100, textvariable=self.session_loss_var, width=38).grid(row=row, column=1, padx=5)
         row += 1
 
+        ttk.Label(risk_frame, text="会话盈利限制 (USD)").grid(row=row, column=0, sticky=tk.W, pady=2)
+        ttk.Spinbox(risk_frame, from_=0, to=100000, increment=100, textvariable=self.session_profit_var, width=38).grid(row=row, column=1, padx=5)
+        row += 1
+
         ttk.Label(risk_frame, text=_("CONFIG_COOLDOWN_MINUTES")).grid(row=row, column=0, sticky=tk.W, pady=2)
         ttk.Spinbox(risk_frame, from_=0, to=1440, textvariable=self.cooldown_var, width=38).grid(row=row, column=1, padx=5)
         row += 1
@@ -438,6 +522,9 @@ class SlaveConfigTab:
         ttk.Checkbutton(filter_frame, text=_("CONFIG_FOLLOW_PENDING"), variable=self.follow_pending_var).grid(row=row, column=1, sticky=tk.W, pady=2)
         row += 1
 
+        ttk.Checkbutton(filter_frame, text="跟历史/旧订单", variable=self.follow_old_orders_var).grid(row=row, column=0, sticky=tk.W, pady=2)
+        row += 1
+
         ttk.Checkbutton(filter_frame, text=_("CONFIG_FOLLOW_CLOSE"), variable=self.follow_close_var).grid(row=row, column=0, sticky=tk.W, pady=2)
         ttk.Checkbutton(filter_frame, text="跟随 SL/TP 修改", variable=self.follow_sl_tp_var).grid(row=row, column=1, sticky=tk.W, pady=2)
         row += 1
@@ -488,6 +575,64 @@ class SlaveConfigTab:
         ttk.Entry(filter_frame, textvariable=self.required_comments_var, width=40).grid(row=row, column=1, padx=5)
         ttk.Label(filter_frame, text="(逗号分隔)").grid(row=row, column=2, sticky=tk.W)
     
+    def _create_symbol_mapping_section(self, parent):
+        """创建品种映射配置区域"""
+        map_frame = ttk.LabelFrame(parent, text="品种映射 (symbol_mapping)", padding=10)
+        map_frame.pack(fill=tk.X, padx=10, pady=5)
+
+        ttk.Label(
+            map_frame,
+            text="每行一个: 主服务器品种=从服务器品种 或 主服务器品种=从服务器品种,手数倍数",
+            foreground="gray"
+        ).pack(anchor=tk.W)
+
+        self.symbol_mapping_text = tk.Text(map_frame, height=6, width=60)
+        self.symbol_mapping_text.pack(fill=tk.X, pady=5)
+
+        mappings = self.config.get('symbol_mapping', {}) or {}
+        lines = []
+        for src, value in mappings.items():
+            if isinstance(value, dict):
+                target = value.get('target', src)
+                multiplier = value.get('lot_multiplier', 1.0)
+                if multiplier == 1.0:
+                    lines.append(f"{src}={target}")
+                else:
+                    lines.append(f"{src}={target},{multiplier}")
+            else:
+                lines.append(f"{src}={value}")
+        self.symbol_mapping_text.insert(tk.END, "\n".join(lines))
+
+    def _create_advanced_section(self, parent):
+        """创建高级设置和日志区域"""
+        adv_frame = ttk.LabelFrame(parent, text="高级设置", padding=10)
+        adv_frame.pack(fill=tk.X, padx=10, pady=5)
+
+        row = 0
+        for label, var, lo, hi, step in [
+            ("刷新间隔(毫秒)", self.refresh_interval_var, 50, 5000, 50),
+            ("断线警报(秒)", self.disconnect_alert_var, 5, 600, 5),
+        ]:
+            ttk.Label(adv_frame, text=label).grid(row=row, column=0, sticky=tk.W, pady=2)
+            ttk.Spinbox(adv_frame, from_=lo, to=hi, increment=step, textvariable=var, width=38).grid(row=row, column=1, padx=5)
+            row += 1
+
+        ttk.Checkbutton(adv_frame, text="自动清理日志", variable=self.auto_clear_traces_var).grid(row=row, column=0, sticky=tk.W, pady=2)
+        row += 1
+        ttk.Label(adv_frame, text="自定义注释").grid(row=row, column=0, sticky=tk.W, pady=2)
+        ttk.Entry(adv_frame, textvariable=self.custom_comment_var, width=40).grid(row=row, column=1, padx=5)
+        row += 1
+
+        logging_frame = ttk.LabelFrame(parent, text="日志配置", padding=10)
+        logging_frame.pack(fill=tk.X, padx=10, pady=5)
+        row = 0
+        ttk.Label(logging_frame, text="日志级别").grid(row=row, column=0, sticky=tk.W, pady=2)
+        ttk.Combobox(logging_frame, textvariable=self.log_level_var,
+                     values=["DEBUG", "INFO", "WARNING", "ERROR"], width=36, state="readonly").grid(row=row, column=1, padx=5)
+        row += 1
+        ttk.Label(logging_frame, text="日志文件").grid(row=row, column=0, sticky=tk.W, pady=2)
+        ttk.Entry(logging_frame, textvariable=self.log_file_var, width=40).grid(row=row, column=1, padx=5)
+
     def _create_trailing_section(self, parent):
         """创建追踪止损区域"""
         trailing_frame = ttk.LabelFrame(parent, text=_("CONFIG_TRAILING_STOP"), padding=10)
@@ -518,25 +663,51 @@ class SlaveConfigTab:
     
     def save_config(self):
         """保存配置"""
-        # 解析符号列表
         whitelist = [s.strip() for s in self.whitelist_symbols_var.get().split(',') if s.strip()]
         blacklist = [s.strip() for s in self.blacklist_symbols_var.get().split(',') if s.strip()]
         allowed_magics = [int(m.strip()) for m in self.allowed_magics_var.get().split(',') if m.strip() and m.strip().isdigit()]
         required_comments = [c.strip() for c in self.required_comments_var.get().split(',') if c.strip()]
-        
-        config = {
+
+        symbol_mapping = {}
+        mapping_text = self.symbol_mapping_text.get("1.0", tk.END).strip()
+        for line in mapping_text.splitlines():
+            line = line.strip()
+            if not line or '=' not in line:
+                continue
+            source, target_part = line.split('=', 1)
+            source = source.strip()
+            target_part = target_part.strip()
+            if not source or not target_part:
+                continue
+            if ',' in target_part:
+                target, multiplier = target_part.split(',', 1)
+                try:
+                    symbol_mapping[source] = {
+                        'target': target.strip(),
+                        'lot_multiplier': float(multiplier.strip()),
+                    }
+                except ValueError:
+                    symbol_mapping[source] = target.strip()
+            else:
+                symbol_mapping[source] = target_part
+
+        config = dict(self.config) if isinstance(self.config, dict) else {}
+        config.update({
             "enabled": True,
-            
-            "strategy_id": self.strategy_id_var.get(),  # ← 新增
-            
+            "strategy_id": self.strategy_id_var.get(),
+            "mt5_terminal_path": self.mt5_path_var.get(),
             "common": {
                 "follow_mode": self.follow_mode_var.get(),
                 "enable_alerts": self.enable_alerts_var.get(),
-                "stop_alert_on_price": False
+                "stop_alert_on_price": self.stop_alert_on_price_var.get(),
+                "reverse_trading": self.reverse_trading_var.get(),
+                "magic_number": self.magic_number_var.get(),
+                "slippage_points": self.slippage_points_var.get(),
+                "comment_prefix": self.comment_prefix_var.get(),
             },
             "security": {
                 "allow_auto_trading": self.allow_auto_trading_var.get(),
-                "allow_dll_import": False
+                "allow_dll_import": self.allow_dll_import_var.get(),
             },
             "mqtt": {
                 "broker": self.broker_var.get(),
@@ -544,17 +715,17 @@ class SlaveConfigTab:
                 "username": self.mqtt_user_var.get(),
                 "password": self.mqtt_pass_var.get(),
                 "client_id": self.client_id_var.get(),
-                "topic_prefix": "trademind/signals",
-                "qos": 1,
-                "keepalive": 60
+                "topic_prefix": self.config.get('mqtt', {}).get('topic_prefix', 'trademind/signals'),
+                "qos": self.config.get('mqtt', {}).get('qos', 1),
+                "keepalive": self.config.get('mqtt', {}).get('keepalive', 60),
             },
             "mt5": {
                 "terminal_path": self.mt5_path_var.get(),
-                "auto_select": False
+                "auto_select": False,
             },
             "account_reporter": {
-                "proxy_url": f"http://{self.broker_var.get()}:5000",
-                "interval": 60
+                "proxy_url": self.reporter_proxy_var.get(),
+                "interval": self.reporter_interval_var.get(),
             },
             "risk": {
                 "max_drawdown_percent": self.max_dd_percent_var.get(),
@@ -576,14 +747,14 @@ class SlaveConfigTab:
                 "min_lot": self.min_lot_var.get(),
                 "max_lot": self.max_lot_var.get(),
                 "skip_lot_less_than": self.skip_lot_less_var.get(),
-                "skip_lot_greater_than": self.skip_lot_greater_var.get()
+                "skip_lot_greater_than": self.skip_lot_greater_var.get(),
             },
             "filter": {
                 "follow_buy": self.follow_buy_var.get(),
                 "follow_sell": self.follow_sell_var.get(),
                 "follow_market_orders": self.follow_market_var.get(),
                 "follow_pending_orders": self.follow_pending_var.get(),
-                "follow_old_orders": False,
+                "follow_old_orders": self.follow_old_orders_var.get(),
                 "max_order_age_minutes": self.max_order_age_var.get(),
                 "allow_duplicate_follow": self.allow_duplicate_var.get(),
                 "follow_close": self.follow_close_var.get(),
@@ -596,19 +767,25 @@ class SlaveConfigTab:
                 "allowed_hours_start": self.allowed_hours_start_var.get(),
                 "allowed_hours_end": self.allowed_hours_end_var.get(),
                 "whitelist_symbols": whitelist,
-                "blacklist_symbols": blacklist
+                "blacklist_symbols": blacklist,
             },
             "trailing_stop": {
                 "enabled": self.trailing_enabled_var.get(),
                 "profit_points": self.trailing_profit_var.get(),
-                "trail_points": self.trailing_trail_var.get()
+                "trail_points": self.trailing_trail_var.get(),
             },
-            "symbol_mapping": self.config.get('symbol_mapping', {}),
+            "symbol_mapping": symbol_mapping,
+            "advanced": {
+                "refresh_interval_ms": self.refresh_interval_var.get(),
+                "auto_clear_traces": self.auto_clear_traces_var.get(),
+                "disconnect_alert_seconds": self.disconnect_alert_var.get(),
+                "custom_comment": self.custom_comment_var.get(),
+            },
             "logging": {
-                "level": "INFO",
-                "file": "logs/slave.log"
-            }
-        }
+                "level": self.log_level_var.get(),
+                "file": self.log_file_var.get(),
+            },
+        })
 
         if self.app.config_manager.save_config("slave_config", config):
             self.app.slave_config = config
