@@ -169,5 +169,10 @@
   "LICENSE_STATUS_EXPIRED": "License Expired",
   "LICENSE_MESSAGE": "Message",
   "LICENSE_LAST_CHECK": "Last Check",
-  "LICENSE_NO_ACCOUNT": "Please enter a valid MT5 account"
+  "LICENSE_NO_ACCOUNT": "Please enter a valid MT5 account",
+  "LICENSE_REDEEM_CODE": "Redeem Code:",
+  "LICENSE_REDEEM": "Redeem",
+  "LICENSE_ENTER_CODE": "Please enter a redeem code",
+  "LICENSE_REDEEM_SUCCESS": "Redeemed successfully, license activated",
+  "LICENSE_REDEEM_FAILED": "Redeem failed"
 }

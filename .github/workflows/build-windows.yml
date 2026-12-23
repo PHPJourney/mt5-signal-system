@@ -414,9 +414,13 @@ jobs:
           }
           
           if (Test-Path "README.md") {
+            $content = Get-Content "README.md" -Raw -Encoding UTF8
+            [System.IO.File]::WriteAllText("$PWD/README.md", $content, $utf8BOM)
             Copy-Item "README.md" "artifact/"
           }
           if (Test-Path "QUICKSTART.md") {
+            $content = Get-Content "QUICKSTART.md" -Raw -Encoding UTF8
+            [System.IO.File]::WriteAllText("$PWD/QUICKSTART.md", $content, $utf8BOM)
             Copy-Item "QUICKSTART.md" "artifact/"
           }
           
@@ -564,6 +568,15 @@ jobs:
               $utf8BOM = New-Object System.Text.UTF8Encoding $true
               [System.IO.File]::WriteAllText("$PWD/版权说明_en.txt", $content, $utf8BOM)
               Write-Host "✓ Fixed 版权说明_en.txt encoding to UTF-8 BOM"
+          }
+          # Fix README / QUICKSTART encoding for Windows Notepad compatibility
+          foreach ($doc in @("README.md", "QUICKSTART.md")) {
+              if (Test-Path $doc) {
+                  $content = Get-Content $doc -Raw -Encoding UTF8
+                  $utf8BOM = New-Object System.Text.UTF8Encoding $true
+                  [System.IO.File]::WriteAllText("$PWD/$doc", $content, $utf8BOM)
+                  Write-Host "✓ Fixed $doc encoding to UTF-8 BOM"
+              }
           }
           
           Write-Host "=== Copyright files encoding fixed ==="

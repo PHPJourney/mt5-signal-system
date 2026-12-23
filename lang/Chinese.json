@@ -169,5 +169,10 @@
   "LICENSE_STATUS_EXPIRED": "授权已过期",
   "LICENSE_MESSAGE": "说明",
   "LICENSE_LAST_CHECK": "最后检查",
-  "LICENSE_NO_ACCOUNT": "请输入有效的 MT5 账号"
+  "LICENSE_NO_ACCOUNT": "请输入有效的 MT5 账号",
+  "LICENSE_REDEEM_CODE": "授权兑换码:",
+  "LICENSE_REDEEM": "兑换",
+  "LICENSE_ENTER_CODE": "请输入授权兑换码",
+  "LICENSE_REDEEM_SUCCESS": "兑换成功，授权已生效",
+  "LICENSE_REDEEM_FAILED": "兑换失败"
 }

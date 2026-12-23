@@ -7,6 +7,7 @@ import urllib.request
 from tkinter import ttk, messagebox
 
 from common.i18n import _
+from common.utils import get_machine_code
 
 
 class LicenseTab:
@@ -45,6 +46,14 @@ class LicenseTab:
         ttk.Entry(form, textvariable=self.account_var, width=30).grid(row=row, column=1, padx=5, sticky=tk.W)
         row += 1
 
+        ttk.Label(form, text=_("LICENSE_REDEEM_CODE")).grid(row=row, column=0, sticky=tk.W, pady=3)
+        self.redeem_var = tk.StringVar()
+        ttk.Entry(form, textvariable=self.redeem_var, width=30).grid(row=row, column=1, padx=5, sticky=tk.W)
+        ttk.Button(form, text=_("LICENSE_REDEEM"), command=self.redeem_license).grid(
+            row=row, column=2, sticky=tk.W, padx=5, pady=3
+        )
+        row += 1
+
         ttk.Button(form, text=_("LICENSE_VERIFY"), command=self.verify_license).grid(
             row=row, column=1, sticky=tk.W, padx=5, pady=5
         )
@@ -70,7 +79,7 @@ class LicenseTab:
 
         tip = ttk.Label(
             self.frame,
-            text="授权由后台服务器统一发放和管理，客户端不提供生成/吊销许可证功能。",
+            text="授权由后台服务器统一发放和管理；客户输入后台生成的授权兑换码即可绑定/延长当前 MT5 账号授权。",
             foreground="gray"
         )
         tip.pack(anchor=tk.W, padx=12, pady=5)
@@ -132,3 +141,47 @@ class LicenseTab:
         self.expire_var.set(data.get('expire_date') or '-')
         self.message_var.set(data.get('message') or '-')
         self.checked_var.set(time.strftime('%Y-%m-%d %H:%M:%S'))
+
+    def redeem_license(self):
+        import time
+        server = self.server_var.get().strip().rstrip('/')
+        account_text = self.account_var.get().strip()
+        code = self.redeem_var.get().strip().upper()
+        if not server:
+            messagebox.showwarning(_("MSG_WARNING"), _("LICENSE_NO_ACCOUNT"))
+            return
+        if not account_text.isdigit():
+            messagebox.showwarning(_("MSG_WARNING"), _("LICENSE_NO_ACCOUNT"))
+            return
+        if not code:
+            messagebox.showwarning(_("MSG_WARNING"), _("LICENSE_ENTER_CODE"))
+            return
+
+        url = f"{server}/api/redeem"
+        payload = json.dumps({
+            'code': code,
+            'account': int(account_text),
+            'machineCode': get_machine_code(),
+        }).encode('utf-8')
+        request = urllib.request.Request(
+            url, data=payload,
+            headers={'Content-Type': 'application/json'},
+            method='POST'
+        )
+        try:
+            with urllib.request.urlopen(request, timeout=8) as response:
+                data = json.loads(response.read().decode('utf-8'))
+        except Exception as e:
+            messagebox.showerror(_("MSG_ERROR"), f"{_('LICENSE_REDEEM_FAILED')}: {e}")
+            return
+
+        if data.get('ok'):
+            expire = data.get('expire_date') or data.get('valid_until') or '-'
+            messagebox.showinfo(
+                _("MSG_SUCCESS"),
+                f"{_('LICENSE_REDEEM_SUCCESS')}\n{_('LICENSE_EXPIRE_DATE')}: {expire}"
+            )
+            self.redeem_var.set('')
+            self.verify_license()
+        else:
+            messagebox.showerror(_("MSG_ERROR"), data.get('message') or _("LICENSE_REDEEM_FAILED"))
