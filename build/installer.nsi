@@ -3,7 +3,7 @@
 !define PRODUCT_NAME "TradeMind MT5"
 !define PRODUCT_VERSION "1.0.0"
 !define PRODUCT_PUBLISHER "TradeMind"
-!define PRODUCT_WEB_SITE "https://mt5data.cidhub.com"
+!define PRODUCT_WEB_SITE "https://trademind.work"
 !define PRODUCT_UNINST_KEY "Software\Microsoft\Windows\CurrentVersion\Uninstall\TradeMindMT5"
 !define PRODUCT_UNINST_ROOT_KEY "HKLM"
 
@@ -25,11 +25,11 @@ VIProductVersion "${VERSION}.0"
 VIAddVersionKey "ProductName" "TradeMind MT5"
 VIAddVersionKey "FileVersion" "${VERSION}"
 VIAddVersionKey "ProductVersion" "${VERSION}"
-VIAddVersionKey "LegalCopyright" "版权所有 © 2026 TradeMind - mt5data.cidhub.com"
+VIAddVersionKey "LegalCopyright" "版权所有 © 2026 TradeMind - trademind.work"
 VIAddVersionKey "FileDescription" "MT5 智能交易策略跟单系统"
 VIAddVersionKey "LegalTrademarks" "TradeMind MT5"
 VIAddVersionKey "CompanyName" "TradeMind"
-VIAddVersionKey "Comments" "官方网站: https://mt5data.cidhub.com"
+VIAddVersionKey "Comments" "官方网站: https://trademind.work"
 
 !define MUI_ABORTWARNING
 !define MUI_ICON "..\dist\icon.ico"
@@ -46,7 +46,7 @@ VIAddVersionKey "Comments" "官方网站: https://mt5data.cidhub.com"
 !define MUI_FINISHPAGE_SHOWREADME_TEXT "$(FINISHPAGE_SHOWREADME_TEXT)"
 
 ; 自定义完成页面 - 替换 Nullsoft 默认信息
-!define MUI_FINISHPAGE_LINK "https://mt5data.cidhub.com"
+!define MUI_FINISHPAGE_LINK "https://trademind.work"
 !define MUI_FINISHPAGE_LINK_TEXT "$(FINISHPAGE_LINK_TEXT)"
 !define MUI_FINISHPAGE_LINK_COLOR "0066CC"
 
@@ -92,7 +92,7 @@ Section "$(SEC_PANEL_NAME)" SecPanel
         FileWrite $0 "   TradeMind MT5 - 智能交易策略跟单系统$\r$\n"
         FileWrite $0 "━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━$\r$\n$\r$\n"
         FileWrite $0 "版权所有 © 2026 TradeMind$\r$\n$\r$\n"
-        FileWrite $0 "官方网站: https://mt5data.cidhub.com$\r$\n"
+        FileWrite $0 "官方网站: https://trademind.work$\r$\n"
         FileWrite $0 "技术支持: 请访问官网获取帮助$\r$\n$\r$\n"
         FileWrite $0 "━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━$\r$\n$\r$\n"
         FileWrite $0 "功能说明：$\r$\n"
@@ -103,7 +103,7 @@ Section "$(SEC_PANEL_NAME)" SecPanel
         FileWrite $0 "授权说明：$\r$\n"
         FileWrite $0 "本软件为商业软件，需要购买有效授权方可使用。$\r$\n"
         FileWrite $0 "未经授权或授权过期后，软件将自动停止服务。$\r$\n$\r$\n"
-        FileWrite $0 "购买授权请访问：https://mt5data.cidhub.com/pricing$\r$\n$\r$\n"
+        FileWrite $0 "购买授权请访问：https://trademind.work/pricing$\r$\n$\r$\n"
         FileWrite $0 "━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━$\r$\n$\r$\n"
         FileWrite $0 "© 2026 TradeMind. All Rights Reserved.$\r$\n"
     ${Else}
@@ -112,7 +112,7 @@ Section "$(SEC_PANEL_NAME)" SecPanel
         FileWrite $0 "   TradeMind MT5 - Intelligent Trading Signal System$\r$\n"
         FileWrite $0 "━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━$\r$\n$\r$\n"
         FileWrite $0 "Copyright © 2026 TradeMind$\r$\n$\r$\n"
-        FileWrite $0 "Official Website: https://mt5data.cidhub.com$\r$\n"
+        FileWrite $0 "Official Website: https://trademind.work$\r$\n"
         FileWrite $0 "Technical Support: Visit website for help$\r$\n$\r$\n"
         FileWrite $0 "━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━$\r$\n$\r$\n"
         FileWrite $0 "Features:$\r$\n"
@@ -123,7 +123,7 @@ Section "$(SEC_PANEL_NAME)" SecPanel
         FileWrite $0 "License:$\r$\n"
         FileWrite $0 "This is commercial software requiring a valid license.$\r$\n"
         FileWrite $0 "Service will automatically stop without valid license.$\r$\n$\r$\n"
-        FileWrite $0 "Purchase license at: https://mt5data.cidhub.com/pricing$\r$\n$\r$\n"
+        FileWrite $0 "Purchase license at: https://trademind.work/pricing$\r$\n$\r$\n"
         FileWrite $0 "━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━$\r$\n$\r$\n"
         FileWrite $0 "© 2026 TradeMind. All Rights Reserved.$\r$\n"
     ${EndIf}
@@ -333,7 +333,7 @@ Section -Post
 
     CreateShortCut "$SMPROGRAMS\$(SHORTCUT_FOLDER_NAME)\$(SHORTCUT_README).lnk" "$INSTDIR\README.md"
     CreateShortCut "$SMPROGRAMS\$(SHORTCUT_FOLDER_NAME)\$(SHORTCUT_UNINSTALL).lnk" "$INSTDIR\uninstall.exe"
-    CreateShortCut "$SMPROGRAMS\$(SHORTCUT_FOLDER_NAME)\$(SHORTCUT_WEBSITE).lnk" "https://mt5data.cidhub.com"
+    CreateShortCut "$SMPROGRAMS\$(SHORTCUT_FOLDER_NAME)\$(SHORTCUT_WEBSITE).lnk" "https://trademind.work"
 
     DetailPrint "$(MSG_REGISTERING_UNINSTALL)"
     WriteRegStr HKLM "${PRODUCT_UNINST_KEY}" "DisplayName" "${PRODUCT_NAME}"
@@ -341,8 +341,8 @@ Section -Post
     WriteRegStr HKLM "${PRODUCT_UNINST_KEY}" "DisplayIcon" "$INSTDIR\MT5_Manager.exe"
     WriteRegStr HKLM "${PRODUCT_UNINST_KEY}" "Publisher" "${PRODUCT_PUBLISHER}"
     WriteRegStr HKLM "${PRODUCT_UNINST_KEY}" "DisplayVersion" "${PRODUCT_VERSION}"
-    WriteRegStr HKLM "${PRODUCT_UNINST_KEY}" "URLInfoAbout" "https://mt5data.cidhub.com"
-    WriteRegStr HKLM "${PRODUCT_UNINST_KEY}" "URLUpdateInfo" "https://mt5data.cidhub.com"
+    WriteRegStr HKLM "${PRODUCT_UNINST_KEY}" "URLInfoAbout" "https://trademind.work"
+    WriteRegStr HKLM "${PRODUCT_UNINST_KEY}" "URLUpdateInfo" "https://trademind.work"
 
     DetailPrint "$(MSG_CREATING_UNINSTALLER)"
     WriteUninstaller "$INSTDIR\uninstall.exe"

@@ -30,7 +30,7 @@ LangString MUI_TEXT_WELCOME_INFO_TEXT ${LANG_SimpChinese} "本向导将引导您
 
 ; 完成页面
 LangString MUI_TEXT_FINISH_TITLE ${LANG_SimpChinese} "安装完成"
-LangString MUI_TEXT_FINISH_TEXT ${LANG_SimpChinese} "TradeMind MT5 已成功安装到您的计算机。$\n$\n📄 版权所有 © 2026 MT5策略授权系统$\n🔗 官方网站: https://mt5data.cidhub.com$\n$\n点击$\"完成$\"退出安装向导。"
+LangString MUI_TEXT_FINISH_TEXT ${LANG_SimpChinese} "TradeMind MT5 已成功安装到您的计算机。$\n$\n📄 版权所有 © 2026 MT5策略授权系统$\n🔗 官方网站: https://trademind.work$\n$\n点击$\"完成$\"退出安装向导。"
 
 ; 中止页面
 LangString MUI_TEXT_ABORT_TITLE ${LANG_SimpChinese} "安装中止"

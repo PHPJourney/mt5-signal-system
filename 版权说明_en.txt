@@ -4,7 +4,7 @@
 
 Copyright © 2026 TradeMind
 
-Official Website: https://mt5data.cidhub.com
+Official Website: https://trademind.work
 Technical Support: Visit website for help
 
 ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
@@ -20,7 +20,7 @@ License:
 This is commercial software requiring a valid license.
 Service will automatically stop without valid license.
 
-Purchase license at: https://mt5data.cidhub.com/pricing
+Purchase license at: https://trademind.work/pricing
 
 ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
 

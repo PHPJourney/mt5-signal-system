@@ -357,10 +357,10 @@ class SlaveSignalReceiver:
                 print(f"{'='*60}")
                 
                 self.logger.warning(f"Authorization check failed: {auth_result['message']}")
-                self.logger.info("Please visit https://mt5data.cidhub.com to purchase or renew service")
+                self.logger.info("Please visit https://trademind.work to purchase or renew service")
                 
                 print(f"\n⏳ 程序将在 10 秒后退出...")
-                print(f"🔗 请访问: https://mt5data.cidhub.com")
+                print(f"🔗 请访问: https://trademind.work")
                 print(f"{'='*60}\n")
                 
                 time.sleep(10)

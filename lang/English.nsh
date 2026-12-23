@@ -30,7 +30,7 @@ LangString MUI_TEXT_WELCOME_INFO_TEXT ${LANG_English} "This wizard will guide yo
 
 ; Finish page
 LangString MUI_TEXT_FINISH_TITLE ${LANG_English} "Installation Complete"
-LangString MUI_TEXT_FINISH_TEXT ${LANG_English} "TradeMind MT5 has been installed on your computer.$\n$\n📄 Copyright © 2026 MT5 Strategy Authorization System$\n🔗 Official Website: https://mt5data.cidhub.com$\n$\nClick Finish to exit the wizard."
+LangString MUI_TEXT_FINISH_TEXT ${LANG_English} "TradeMind MT5 has been installed on your computer.$\n$\n📄 Copyright © 2026 MT5 Strategy Authorization System$\n🔗 Official Website: https://trademind.work$\n$\nClick Finish to exit the wizard."
 
 ; Abort page
 LangString MUI_TEXT_ABORT_TITLE ${LANG_English} "Installation Aborted"
