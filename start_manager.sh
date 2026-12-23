@@ -4,7 +4,7 @@
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 
 for base in "$SCRIPT_DIR" "$SCRIPT_DIR/dist"; do
-    for app in MT5_Manager.app MT5_Master_Panel.app MT5_Slave_Panel.app; do
+    for app in "TradeMind 统一管理.app" "TradeMind 喊单管理.app" "TradeMind 跟单管理.app" MT5_Manager.app MT5_Master_Panel.app MT5_Slave_Panel.app; do
         if [ -d "$base/$app" ]; then
             open "$base/$app"
             exit 0

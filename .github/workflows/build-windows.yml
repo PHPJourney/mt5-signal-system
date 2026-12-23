@@ -757,18 +757,22 @@ jobs:
             test -x "dist/$name.app/Contents/MacOS/$name"
           }
 
-          build_app "MT5_Manager" "mt5_manager.py"
-          build_app "MT5_Master_Panel" "master_panel.py"
-          build_app "MT5_Slave_Panel" "slave_panel.py"
+          build_app "TradeMindUnified" "mt5_manager.py"
+          build_app "TradeMindMaster" "master_panel.py"
+          build_app "TradeMindSlave" "slave_panel.py"
+
+          mv "dist/TradeMindUnified.app" "dist/TradeMind 统一管理.app"
+          mv "dist/TradeMindMaster.app" "dist/TradeMind 喊单管理.app"
+          mv "dist/TradeMindSlave.app" "dist/TradeMind 跟单管理.app"
 
       - name: Update macOS app titles and sign
         run: |
           VERSION="${{ steps.version.outputs.version }}"
-          python3 tools/update_macos_info.py dist/MT5_Manager.app \
+          python3 tools/update_macos_info.py "dist/TradeMind 统一管理.app" \
             --name "TradeMind 统一管理" --bundle-id com.trademind.mt5.unified --version "$VERSION"
-          python3 tools/update_macos_info.py dist/MT5_Master_Panel.app \
+          python3 tools/update_macos_info.py "dist/TradeMind 喊单管理.app" \
             --name "TradeMind 喊单管理" --bundle-id com.trademind.mt5.master --version "$VERSION"
-          python3 tools/update_macos_info.py dist/MT5_Slave_Panel.app \
+          python3 tools/update_macos_info.py "dist/TradeMind 跟单管理.app" \
             --name "TradeMind 跟单管理" --bundle-id com.trademind.mt5.slave --version "$VERSION"
 
       - name: Package macOS applications
@@ -780,21 +784,21 @@ jobs:
 
           U="$PKG_ROOT/TradeMind_MT5_Unified_macOS_x64"
           mkdir -p "$U/config"
-          cp -R "dist/MT5_Manager.app" "$U/"
+          cp -R "dist/TradeMind 统一管理.app" "$U/"
           cp "windows-artifact/MT5_Master.exe" "windows-artifact/MT5_Slave.exe" "$U/"
           cp "config/master_config.json" "config/slave_config.json" "$U/config/"
           cp "README.md" "QUICKSTART.md" "install.sh" "start_manager.sh" "$U/"
 
           M="$PKG_ROOT/TradeMind_MT5_Master_macOS_x64"
           mkdir -p "$M/config"
-          cp -R "dist/MT5_Master_Panel.app" "$M/"
+          cp -R "dist/TradeMind 喊单管理.app" "$M/"
           cp "windows-artifact/MT5_Master.exe" "$M/"
           cp "config/master_config.json" "$M/config/"
           cp "README.md" "QUICKSTART.md" "install.sh" "start_manager.sh" "$M/"
 
           S="$PKG_ROOT/TradeMind_MT5_Slave_macOS_x64"
           mkdir -p "$S/config"
-          cp -R "dist/MT5_Slave_Panel.app" "$S/"
+          cp -R "dist/TradeMind 跟单管理.app" "$S/"
           cp "windows-artifact/MT5_Slave.exe" "$S/"
           cp "config/slave_config.json" "$S/config/"
           cp "README.md" "QUICKSTART.md" "install.sh" "start_manager.sh" "$S/"

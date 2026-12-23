@@ -25,27 +25,32 @@ if [ -n "$user_dir" ]; then
 fi
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
-if [ -d "$SCRIPT_DIR/dist/MT5_Manager.app" ] || [ -d "$SCRIPT_DIR/dist/MT5_Master_Panel.app" ] || [ -d "$SCRIPT_DIR/dist/MT5_Slave_Panel.app" ]; then
-    DIST_DIR="$SCRIPT_DIR/dist"
-else
-    DIST_DIR="$SCRIPT_DIR"
-fi
+APPS=("TradeMind 统一管理.app" "TradeMind 喊单管理.app" "TradeMind 跟单管理.app")
+LEGACY_APPS=("MT5_Manager.app" "MT5_Master_Panel.app" "MT5_Slave_Panel.app")
 
-FOUND_APP=0
-for app_name in MT5_Manager.app MT5_Master_Panel.app MT5_Slave_Panel.app; do
-    if [ -d "$DIST_DIR/$app_name" ]; then
-        FOUND_APP=1
-    fi
+FOUND_DIST=""
+for cand in "$SCRIPT_DIR/dist" "$SCRIPT_DIR"; do
+    for app_name in "${APPS[@]}"; do
+        if [ -d "$cand/$app_name" ]; then
+            FOUND_DIST="$cand"
+            break 2
+        fi
+    done
 done
 
-if [ "$FOUND_APP" -eq 0 ]; then
-    echo -e "${RED}Error: no macOS app found in $DIST_DIR. Please build first.${NC}"
+if [ -z "$FOUND_DIST" ]; then
+    echo -e "${RED}Error: no macOS app found in $SCRIPT_DIR. Please build first.${NC}"
     exit 1
 fi
+DIST_DIR="$FOUND_DIST"
 
 mkdir -p "$INSTALL_DIR"
 
-for app_name in MT5_Manager.app MT5_Master_Panel.app MT5_Slave_Panel.app; do
+for legacy in "${LEGACY_APPS[@]}"; do
+    rm -rf "$INSTALL_DIR/$legacy"
+done
+
+for app_name in "${APPS[@]}"; do
     if [ -d "$DIST_DIR/$app_name" ]; then
         rm -rf "$INSTALL_DIR/$app_name"
         cp -R "$DIST_DIR/$app_name" "$INSTALL_DIR/"
@@ -78,7 +83,7 @@ done
 cat > "$INSTALL_DIR/start_manager.sh" << 'EOF'
 #!/bin/bash
 cd "$(dirname "$0")"
-for app in MT5_Manager.app MT5_Master_Panel.app MT5_Slave_Panel.app; do
+for app in "TradeMind 统一管理.app" "TradeMind 喊单管理.app" "TradeMind 跟单管理.app" "MT5_Manager.app" "MT5_Master_Panel.app" "MT5_Slave_Panel.app"; do
     if [ -d "$app" ]; then
         open "$app"
         exit 0
@@ -88,20 +93,20 @@ echo "未找到已安装的 TradeMind MT5 应用"
 EOF
 chmod +x "$INSTALL_DIR/start_manager.sh"
 
-if [ -d "$INSTALL_DIR/MT5_Master_Panel.app" ]; then
+if [ -d "$INSTALL_DIR/TradeMind 喊单管理.app" ]; then
     cat > "$INSTALL_DIR/start_master.sh" << 'EOF'
 #!/bin/bash
 cd "$(dirname "$0")"
-open MT5_Master_Panel.app
+open "TradeMind 喊单管理.app"
 EOF
     chmod +x "$INSTALL_DIR/start_master.sh"
 fi
 
-if [ -d "$INSTALL_DIR/MT5_Slave_Panel.app" ]; then
+if [ -d "$INSTALL_DIR/TradeMind 跟单管理.app" ]; then
     cat > "$INSTALL_DIR/start_slave.sh" << 'EOF'
 #!/bin/bash
 cd "$(dirname "$0")"
-open MT5_Slave_Panel.app
+open "TradeMind 跟单管理.app"
 EOF
     chmod +x "$INSTALL_DIR/start_slave.sh"
 fi
